@@ -44,14 +44,14 @@
       <h2>School Mgmt</h2>
       <div class="role-badge">Parent Portal</div>
       <nav>
-        <a href="#" data-section="children" class="active"><span data-icon="users-round"></span> <span>My Children</span></a>
-        <a href="#" data-section="grades"><span data-icon="trending-up"></span> <span>Grades</span></a>
-        <a href="#" data-section="fees"><span data-icon="wallet"></span> <span>Fees</span></a>
-        <a href="#" data-section="homework"><span data-icon="book-open"></span> <span>Homework</span></a>
-        <a href="#" data-section="messages"><span data-icon="message-circle"></span> <span>Messages</span> <span class="notif-badge" id="parentMessageBadge" style="display:none; background:#f59e0b; color:#fff;"></span></a>
-        <a href="#" data-section="contact"><span data-icon="mail"></span> <span>Contact</span></a>
+        <a href="#" data-section="children" class="active">&#128118; <span>My Children</span></a>
+        <a href="#" data-section="grades">&#128200; <span>Grades</span></a>
+        <a href="#" data-section="fees">&#128176; <span>Fees</span></a>
+        <a href="#" data-section="homework">&#128218; <span>Homework</span></a>
+        <a href="#" data-section="messages">&#128172; <span>Messages</span> <span class="notif-badge" id="parentMessageBadge" style="display:none; background:#f59e0b; color:#fff;"></span></a>
+        <a href="#" data-section="contact">&#9993; <span>Contact</span></a>
       </nav>
-      <button class="logout-btn" onclick="logout()"><span data-icon="log-out"></span> <span>Logout</span></button>
+      <button class="logout-btn" onclick="logout()">Logout</button>
     </aside>
 
     <main class="main">
@@ -856,7 +856,6 @@
     // Auto-refresh notification badge every 30s for real-time updates
     setInterval(loadParentUnreadCount, 30000);
   </script>
-  <script src="/shared/icons.js"></script>
   <script src="/shared/assistant-widget.js"></script>
 </body>
 </html>

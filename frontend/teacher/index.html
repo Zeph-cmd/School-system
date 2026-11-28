@@ -20,13 +20,13 @@
       <h2>School Mgmt</h2>
       <div class="role-badge">Teacher Panel</div>
       <nav>
-        <a href="#" data-section="assignments" class="active"><span data-icon="calendar-check"></span> <span>My Classes</span></a>
-        <a href="#" data-section="students"><span data-icon="graduation-cap"></span> <span>Students</span></a>
-        <a href="#" data-section="grades"><span data-icon="trending-up"></span> <span>Grades</span></a>
-        <a href="#" data-section="homework"><span data-icon="book-open"></span> <span>Homework</span></a>
-        <a href="#" data-section="messages"><span data-icon="message-circle"></span> <span>Messages</span> <span class="notif-badge" id="teacherMessageBadge" style="display:none; background:#f59e0b; color:#fff;"></span></a>
+        <a href="#" data-section="assignments" class="active">&#128221; <span>My Classes</span></a>
+        <a href="#" data-section="students">&#127891; <span>Students</span></a>
+        <a href="#" data-section="grades">&#128200; <span>Grades</span></a>
+        <a href="#" data-section="homework">&#128218; <span>Homework</span></a>
+        <a href="#" data-section="messages">&#128172; <span>Messages</span> <span class="notif-badge" id="teacherMessageBadge" style="display:none; background:#f59e0b; color:#fff;"></span></a>
       </nav>
-      <button class="logout-btn" onclick="logout()"><span data-icon="log-out"></span> <span>Logout</span></button>
+      <button class="logout-btn" onclick="logout()">Logout</button>
     </aside>
 
     <main class="main">
@@ -762,7 +762,6 @@
     // Auto-refresh notification badge every 30s for real-time updates
     setInterval(loadTeacherUnreadCount, 30000);
   </script>
-  <script src="/shared/icons.js"></script>
   <script src="/shared/assistant-widget.js"></script>
 </body>
 </html>

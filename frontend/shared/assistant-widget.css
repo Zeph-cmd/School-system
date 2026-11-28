@@ -23,7 +23,6 @@
 .assist-fab .assist-fab-close { display: none; }
 .assist-fab.open .assist-fab-bot { display: none; }
 .assist-fab.open .assist-fab-close { display: inline; }
-.assist-fab [data-icon] { width: 24px; height: 24px; }
 
 .assist-window {
   position: fixed;
@@ -54,7 +53,6 @@
 }
 .assist-header .assist-title { font-weight: 700; font-size: 1rem; }
 .assist-header .assist-sub { font-size: 0.72rem; opacity: 0.85; }
-.assist-header [data-icon] { width: 20px; height: 20px; }
 
 .assist-messages {
   flex: 1;

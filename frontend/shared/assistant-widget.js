@@ -43,7 +43,7 @@
   const fab = document.createElement('button');
   fab.className = 'assist-fab';
   fab.setAttribute('aria-label', 'Open App Assistant');
-  fab.innerHTML = '<span class="assist-fab-bot" data-icon="message-circle"></span><span class="assist-fab-close">&#10005;</span>';
+  fab.innerHTML = '<span class="assist-fab-bot">&#129302;</span><span class="assist-fab-close">&#10005;</span>';
 
   const win = document.createElement('div');
   win.className = 'assist-window';
@@ -51,7 +51,7 @@
   win.setAttribute('aria-label', 'App Assistant');
   win.innerHTML = `
     <div class="assist-header">
-      <span data-icon="message-circle"></span>
+      <span>&#129302;</span>
       <div>
         <div class="assist-title">App Assistant</div>
         <div class="assist-sub">How can I help you today?</div>
