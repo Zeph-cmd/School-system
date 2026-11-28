@@ -22,7 +22,8 @@
     }
     .role-card:hover { border-color: var(--primary); transform: translateY(-2px); box-shadow: 0 4px 12px rgba(37,99,235,0.15); }
     .role-card.selected { border-color: var(--primary); background: #eff6ff; box-shadow: 0 0 0 3px rgba(37,99,235,0.15); }
-    .role-card .role-icon { font-size: 2rem; margin-bottom: 0.5rem; }
+    .role-card .role-icon { color: var(--primary); margin-bottom: 0.5rem; }
+    .role-card .role-icon [data-icon] { width: 30px; height: 30px; }
     .role-card .role-name { font-weight: 600; font-size: 0.9rem; color: var(--text); }
     /* Steps */
     .step { display: none; }
@@ -93,15 +94,15 @@
           <p class="subtitle">Select your role to continue</p>
           <div class="role-picker" id="loginRolePicker">
             <div class="role-card" data-role="admin" onclick="selectLoginRole(this)">
-              <div class="role-icon">&#128188;</div>
+              <div class="role-icon"><span data-icon="dashboard"></span></div>
               <div class="role-name">Admin</div>
             </div>
             <div class="role-card" data-role="teacher" onclick="selectLoginRole(this)">
-              <div class="role-icon">&#128105;&#8205;&#127979;</div>
+              <div class="role-icon"><span data-icon="user-check"></span></div>
               <div class="role-name">Teacher</div>
             </div>
             <div class="role-card" data-role="parent" onclick="selectLoginRole(this)">
-              <div class="role-icon">&#128106;</div>
+              <div class="role-icon"><span data-icon="users-round"></span></div>
               <div class="role-name">Parent</div>
             </div>
           </div>
@@ -650,5 +651,6 @@
       return div.innerHTML;
     }
   </script>
+  <script src="/shared/icons.js"></script>
 </body>
 </html>
