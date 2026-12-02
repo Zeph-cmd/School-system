@@ -34,6 +34,34 @@ function normalizeTerm(value) {
   return null;
 }
 
+function academicSlot(year, term) {
+  const parsed = parseAcademicYearRange(year);
+  const termIndex = ALLOWED_TERMS.indexOf(normalizeTerm(term));
+  return parsed && termIndex >= 0 ? parsed.start * ALLOWED_TERMS.length + termIndex : null;
+}
+
+// Effective academic year + term for a class move (promote/demote/keep).
+// Defaults to the classic end-of-year move: next academic year, Term 1.
+async function resolveMoveEffective(body) {
+  const rawYear = String(body?.academic_year || '').trim();
+  const rawTerm = body?.term;
+  let academicYear;
+  if (rawYear) {
+    if (!parseAcademicYearRange(rawYear)) {
+      return { error: 'academic_year must look like 2026/2027' };
+    }
+    academicYear = rawYear;
+  } else {
+    academicYear = nextAcademicYear(await getCurrentAcademicYearSetting());
+  }
+  let term = 'Term 1';
+  if (rawTerm !== undefined && rawTerm !== null && String(rawTerm).trim() !== '') {
+    term = normalizeTerm(rawTerm);
+    if (!term) return { error: 'term must be one of: Term 1, Term 2, Term 3' };
+  }
+  return { academicYear, term };
+}
+
 function normalizeBillingCycle(value) {
   const cycle = String(value || '').trim().toLowerCase();
   if (cycle === 'month' || cycle === 'monthly') return 'monthly';
@@ -56,16 +84,17 @@ function deriveFeeStatus(amountDue, amountPaid) {
   return 'partial';
 }
 
-async function applyClassTuitionToEnrollment(enrollmentId, classId, academicYear) {
-  const templates = await pool.query(
+async function applyClassTuitionToEnrollment(enrollmentId, classId, academicYear, db = pool) {
+  const templates = await db.query(
     `SELECT term, billing_cycle, billing_period, amount_due
      FROM class_tuition_templates
-     WHERE class_id = $1 AND academic_year = $2`,
-    [classId, academicYear]
+     WHERE class_id = $1 AND academic_year = $2
+       AND term >= COALESCE((SELECT term FROM enrollments WHERE enrollment_id = $3), 'Term 1')`,
+    [classId, academicYear, enrollmentId]
   );
 
   for (const template of templates.rows) {
-    const existing = await pool.query(
+    const existing = await db.query(
       `SELECT fee_id, amount_paid
        FROM fees
        WHERE enrollment_id = $1
@@ -81,14 +110,14 @@ async function applyClassTuitionToEnrollment(enrollmentId, classId, academicYear
     const status = deriveFeeStatus(amountDue, amountPaid);
     const description = `Tuition - ${template.billing_period}`;
     if (existing.rows.length > 0) {
-      await pool.query(
+      await db.query(
         `UPDATE fees
          SET description = $1, amount_due = $2, status = $3
          WHERE fee_id = $4`,
         [description, amountDue, status, existing.rows[0].fee_id]
       );
     } else {
-      await pool.query(
+      await db.query(
         `INSERT INTO fees (enrollment_id, description, amount_due, amount_paid, status, fee_type, term, billing_cycle, billing_period)
          VALUES ($1, $2, $3, 0, $4, 'tuition', $5, $6, $7)`,
         [enrollmentId, description, amountDue, status, template.term, template.billing_cycle, template.billing_period]
@@ -96,6 +125,48 @@ async function applyClassTuitionToEnrollment(enrollmentId, classId, academicYear
     }
   }
   return templates.rows.length;
+}
+
+async function moveEnrollment(studentId, current, targetClassId, academicYear, term) {
+  await ensureClassTuitionStructures();
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT student_id FROM students WHERE student_id = $1 FOR UPDATE', [studentId]);
+    const active = await client.query(
+      `SELECT enrollment_id FROM enrollments WHERE student_id = $1 AND status = 'active' FOR UPDATE`,
+      [studentId]
+    );
+    if (active.rows.length > 1 || (active.rows.length && Number(active.rows[0].enrollment_id) !== Number(current?.enrollment_id))) {
+      throw new Error('Student enrollment changed; reload and try again');
+    }
+    if (current && current.status === 'active' && !active.rows.length) {
+      throw new Error('Student enrollment changed; reload and try again');
+    }
+    if (active.rows.length) {
+      await client.query("UPDATE enrollments SET status = 'completed' WHERE enrollment_id = $1", [active.rows[0].enrollment_id]);
+    }
+    const result = await client.query(
+      `INSERT INTO enrollments (student_id, class_id, academic_year, term, status)
+       VALUES ($1,$2,$3,$4,'active') RETURNING *`,
+      [studentId, targetClassId, academicYear, term]
+    );
+    if (current && current.academic_year === academicYear) {
+      await client.query(
+        `UPDATE fees SET enrollment_id = $1
+         WHERE enrollment_id = $2 AND fee_type = 'tuition' AND COALESCE(term, 'Term 1') >= $3`,
+        [result.rows[0].enrollment_id, current.enrollment_id, term]
+      );
+    }
+    await applyClassTuitionToEnrollment(result.rows[0].enrollment_id, targetClassId, academicYear, client);
+    await client.query('COMMIT');
+    return result.rows[0];
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 async function ensureSystemSettingsTable() {
@@ -492,23 +563,20 @@ async function getStudents(req, res) {
           JOIN parents p ON ps.parent_id = p.parent_id
           WHERE ps.student_id = s.student_id
         ) AS guardian_name,
-        (
-          SELECT c.class_id
-          FROM enrollments e
-          JOIN classes c ON e.class_id = c.class_id
-          WHERE e.student_id = s.student_id
-          ORDER BY CASE WHEN e.status = 'active' THEN 0 ELSE 1 END, e.date_enrolled DESC, e.enrollment_id DESC
-          LIMIT 1
-        ) AS current_class_id,
-        (
-          SELECT c.class_name
-          FROM enrollments e
-          JOIN classes c ON e.class_id = c.class_id
-          WHERE e.student_id = s.student_id
-          ORDER BY CASE WHEN e.status = 'active' THEN 0 ELSE 1 END, e.date_enrolled DESC, e.enrollment_id DESC
-          LIMIT 1
-        ) AS current_class_name
+        cur.class_id AS current_class_id,
+        cur.class_name AS current_class_name,
+        cur.academic_year AS current_academic_year,
+        cur.term AS current_term,
+        cur.status AS current_enrollment_status
       FROM students s
+      LEFT JOIN LATERAL (
+        SELECT c.class_id, c.class_name, e.academic_year, e.term, e.status
+        FROM enrollments e
+        JOIN classes c ON e.class_id = c.class_id
+        WHERE e.student_id = s.student_id
+        ORDER BY CASE WHEN e.status = 'active' THEN 0 ELSE 1 END, e.date_enrolled DESC, e.enrollment_id DESC
+        LIMIT 1
+      ) cur ON true
       ORDER BY s.student_id
     `);
     res.json(result.rows);
@@ -797,6 +865,8 @@ async function promoteStudent(req, res) {
     if (!to_class_id) {
       return res.status(400).json({ error: 'to_class_id is required' });
     }
+    const effective = await resolveMoveEffective(req.body);
+    if (effective.error) return res.status(400).json({ error: effective.error });
 
     const [studentRes, classRes] = await Promise.all([
       pool.query('SELECT * FROM students WHERE student_id = $1', [id]),
@@ -806,7 +876,7 @@ async function promoteStudent(req, res) {
     if (classRes.rows.length === 0) return res.status(400).json({ error: 'Target class not found' });
 
     const active = await pool.query(
-      `SELECT enrollment_id, class_id FROM enrollments
+      `SELECT enrollment_id, class_id, academic_year, term, status FROM enrollments
        WHERE student_id = $1 AND status = 'active'
        ORDER BY date_enrolled DESC, enrollment_id DESC
        LIMIT 1`,
@@ -816,28 +886,24 @@ async function promoteStudent(req, res) {
     if (active.rows[0]?.class_id === Number(to_class_id)) {
       return res.status(400).json({ error: 'Student is already in the selected class' });
     }
-
-    if (active.rows.length > 0) {
-      await pool.query("UPDATE enrollments SET status = 'completed' WHERE enrollment_id = $1", [active.rows[0].enrollment_id]);
+    if (active.rows[0] && academicSlot(effective.academicYear, effective.term) < academicSlot(active.rows[0].academic_year, active.rows[0].term)) {
+      return res.status(400).json({ error: 'Effective year and term cannot be earlier than the current enrollment' });
     }
 
-    const acadYear = nextAcademicYear(await getCurrentAcademicYearSetting());
-    const result = await pool.query(
-      `INSERT INTO enrollments (student_id, class_id, academic_year, term, status)
-       VALUES ($1,$2,$3,'Term 1','active') RETURNING *`,
-      [id, to_class_id, acadYear]
-    );
+    const acadYear = effective.academicYear;
+    const enrollment = await moveEnrollment(id, active.rows[0], Number(to_class_id), acadYear, effective.term);
 
-    await req.audit('CREATE', 'enrollments', result.rows[0].enrollment_id, null, {
+    await req.audit('CREATE', 'enrollments', enrollment.enrollment_id, null, {
       promoted_student_id: Number(id),
       to_class_id: Number(to_class_id),
       from_enrollment_id: active.rows[0]?.enrollment_id || null,
       academic_year: acadYear,
+      term: effective.term,
     });
 
     res.status(201).json({
       message: `Student promoted to ${classRes.rows[0].class_name}`,
-      enrollment: result.rows[0],
+      enrollment,
     });
   } catch (err) {
     res.status(500).json({ error: 'Failed to promote student' });
@@ -849,7 +915,10 @@ async function reclassifyStudent(req, res) {
     const { id } = req.params;
     const action = String(req.body.action || '').trim().toLowerCase();
     const requestedTargetClassId = req.body.to_class_id ? Number(req.body.to_class_id) : null;
-    const academicYear = nextAcademicYear(await getCurrentAcademicYearSetting());
+    const effective = await resolveMoveEffective(req.body);
+    if (effective.error) return res.status(400).json({ error: effective.error });
+    const academicYear = effective.academicYear;
+    const effectiveTerm = effective.term;
 
     if (!['promote', 'demote', 'keep'].includes(action)) {
       return res.status(400).json({ error: 'action must be one of: promote, demote, keep' });
@@ -862,7 +931,7 @@ async function reclassifyStudent(req, res) {
     if (studentRes.rows.length === 0) return res.status(404).json({ error: 'Student not found' });
 
     const currentRes = await pool.query(`
-      SELECT e.enrollment_id, e.class_id, e.status, e.academic_year, c.class_name, c.level
+      SELECT e.enrollment_id, e.class_id, e.status, e.academic_year, e.term, c.class_name, c.level
       FROM enrollments e
       JOIN classes c ON e.class_id = c.class_id
       WHERE e.student_id = $1
@@ -875,26 +944,37 @@ async function reclassifyStudent(req, res) {
     }
 
     const current = currentRes.rows[0];
+    const currentSlot = academicSlot(current.academic_year, current.term);
+    if (currentSlot !== null && academicSlot(academicYear, effectiveTerm) < currentSlot) {
+      return res.status(400).json({ error: 'Effective year and term cannot be earlier than the current enrollment' });
+    }
+    const sameSlot = (classId) =>
+      Number(classId) === Number(current.class_id)
+      && String(current.academic_year) === String(academicYear)
+      && String(current.term || '') === String(effectiveTerm);
 
     if (action === 'keep') {
-      if (current.status === 'active') {
-        return res.status(200).json({ message: `Student remains in ${current.class_name}` });
+      if (current.status === 'active' && sameSlot(current.class_id)) {
+        await req.audit('UPDATE', 'enrollments', current.enrollment_id, null, {
+          reclassify_action: 'keep', student_id: Number(id), class_id: current.class_id,
+          academic_year: academicYear, term: effectiveTerm,
+        });
+        return res.status(200).json({ message: `Student remains in ${current.class_name} (${academicYear} ${effectiveTerm})` });
       }
 
-      const kept = await pool.query(
-        `INSERT INTO enrollments (student_id, class_id, academic_year, term, status)
-         VALUES ($1,$2,$3,'Term 1','active') RETURNING *`,
-        [id, current.class_id, academicYear]
-      );
-      await req.audit('CREATE', 'enrollments', kept.rows[0].enrollment_id, null, {
+      const kept = await moveEnrollment(id, current, current.class_id, academicYear, effectiveTerm);
+      await req.audit('CREATE', 'enrollments', kept.enrollment_id, null, {
         reclassify_action: 'keep',
         student_id: Number(id),
         class_id: current.class_id,
+        from_academic_year: current.academic_year,
+        from_term: current.term,
         academic_year: academicYear,
+        term: effectiveTerm,
       });
       return res.status(201).json({
-        message: `Student kept in ${current.class_name}`,
-        enrollment: kept.rows[0],
+        message: `Student kept in ${current.class_name} for ${academicYear} ${effectiveTerm}`,
+        enrollment: kept,
       });
     }
 
@@ -984,28 +1064,23 @@ async function reclassifyStudent(req, res) {
       }
     }
 
-    if (current.status === 'active') {
-      await pool.query("UPDATE enrollments SET status = 'completed' WHERE enrollment_id = $1", [current.enrollment_id]);
-    }
+    const moved = await moveEnrollment(id, current, target.class_id, academicYear, effectiveTerm);
 
-    const moved = await pool.query(
-      `INSERT INTO enrollments (student_id, class_id, academic_year, term, status)
-       VALUES ($1,$2,$3,'Term 1','active') RETURNING *`,
-      [id, target.class_id, academicYear]
-    );
-
-    await req.audit('CREATE', 'enrollments', moved.rows[0].enrollment_id, null, {
+    await req.audit('CREATE', 'enrollments', moved.enrollment_id, null, {
       reclassify_action: action,
       student_id: Number(id),
       from_class_id: current.class_id,
+      from_academic_year: current.academic_year,
+      from_term: current.term,
       to_class_id: target.class_id,
       academic_year: academicYear,
+      term: effectiveTerm,
     });
 
     const verb = action === 'promote' ? 'promoted' : 'demoted';
     res.status(201).json({
-      message: `Student ${verb} from ${current.class_name} to ${target.class_name}`,
-      enrollment: moved.rows[0],
+      message: `Student ${verb} from ${current.class_name} to ${target.class_name} (${academicYear} ${effectiveTerm})`,
+      enrollment: moved,
     });
   } catch (err) {
     res.status(500).json({ error: 'Failed to reclassify student' });
@@ -1471,8 +1546,9 @@ async function setClassTuition(req, res) {
     const enrollments = await pool.query(
       `SELECT enrollment_id
        FROM enrollments
-        WHERE class_id = $1 AND academic_year = $2`,
-      [id, academicYear]
+        WHERE class_id = $1 AND academic_year = $2
+          AND COALESCE(term, 'Term 1') <= $3`,
+      [id, academicYear, normalizedTerm]
     );
 
     let affected = 0;

@@ -47,7 +47,7 @@ async function clearAllData(client) {
       users,
       system_settings,
       roles
-    RESTART IDENTITY CASCADE
+    RESTART IDENTITY RESTRICT
   `);
 }
 

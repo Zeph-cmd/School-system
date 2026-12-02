@@ -2,3 +2,5 @@ node_modules/
 .env
 schema.csv
 schema.txt
+database/demo_credentials.txt
+database/backups/

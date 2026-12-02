@@ -12,7 +12,7 @@ const { ASSISTANT_GUIDES } = require('../assistantGuides');
 const pool = require('../config/db');
 
 const OPENAI_URL = 'https://api.openai.com/v1/chat/completions';
-const OPENAI_MODEL = 'gpt-4.1-nano-2025-04-14';
+const OPENAI_MODEL = 'gpt-6-luna';
 const MAX_TOKENS = 300;
 const MAX_MESSAGE_CHARS = 500;
 const DAILY_LIMIT = 20;
@@ -85,7 +85,8 @@ async function ask(req, res) {
         },
         body: JSON.stringify({
           model: OPENAI_MODEL,
-          max_tokens: MAX_TOKENS,
+          max_completion_tokens: MAX_TOKENS,
+          reasoning_effort: 'none',
           messages: messagesForRole(role, message),
         }),
       });

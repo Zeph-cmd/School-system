@@ -7,7 +7,7 @@ const pool = new Pool({
   password: process.env.DB_PASSWORD,
   database: process.env.DB_NAME,
   port: parseInt(process.env.DB_PORT, 10),
-  ssl: {
+  ssl: process.env.DB_SSL === 'false' ? false : {
     rejectUnauthorized: false,
   },
 });
@@ -18,12 +18,8 @@ const rawQuery = pool.query.bind(pool);
 pool.query = async (text, params) => {
   if (SQL_DEBUG) {
     const sql = typeof text === 'string' ? text : text?.text;
-    const values = params || text?.values || [];
     const compact = (sql || '').replace(/\s+/g, ' ').trim();
     console.log(`[SQL] ${compact}`);
-    if (values.length) {
-      console.log('[SQL params]', values);
-    }
   }
   return rawQuery(text, params);
 };

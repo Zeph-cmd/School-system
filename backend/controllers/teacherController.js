@@ -101,12 +101,7 @@ async function getAllowedParentUsers(userId, classId = null) {
        SELECT DISTINCT ta.class_id
        FROM teaching_assignments ta
        JOIN teachers t ON ta.teacher_id = t.teacher_id
-       JOIN users u ON (
-         (u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email))
-         OR LOWER(SPLIT_PART(COALESCE(t.email, ''), '@', 1)) = LOWER(u.username)
-         OR LOWER(COALESCE(t.employee_number, '')) = LOWER(u.username)
-         OR LOWER(COALESCE(t.first_name, '')) = LOWER(u.username)
-       )
+       JOIN users u ON (u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email))
        WHERE u.user_id = $1
          AND ($2::int IS NULL OR ta.class_id = $2)
      )
@@ -123,7 +118,7 @@ async function getAllowedParentUsers(userId, classId = null) {
      JOIN students s ON s.student_id = e.student_id
      JOIN parent_student ps ON ps.student_id = s.student_id
      JOIN parents p ON p.parent_id = ps.parent_id
-     JOIN users pu ON LOWER(COALESCE(pu.email, '')) = LOWER(COALESCE(p.email, ''))
+     JOIN users pu ON pu.email IS NOT NULL AND p.email IS NOT NULL AND LOWER(pu.email) = LOWER(p.email)
      JOIN user_roles pur ON pur.user_id = pu.user_id
      JOIN roles pr ON pr.role_id = pur.role_id
      WHERE pr.role_name = 'parent'
@@ -138,12 +133,7 @@ async function getTeacherMessagingState(userId) {
   const result = await pool.query(
     `SELECT t.teacher_id, t.status
      FROM teachers t
-     JOIN users u ON (
-       (u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email))
-       OR LOWER(SPLIT_PART(COALESCE(t.email, ''), '@', 1)) = LOWER(u.username)
-       OR LOWER(COALESCE(t.employee_number, '')) = LOWER(u.username)
-       OR LOWER(COALESCE(t.first_name, '')) = LOWER(u.username)
-     )
+     JOIN users u ON (u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email))
      WHERE u.user_id = $1
      LIMIT 1`,
     [userId]
@@ -194,7 +184,7 @@ async function getProfile(req, res) {
     // Find teacher by matching email or by a link (we'll match by email for now)
     const result = await pool.query(
       `SELECT t.* FROM teachers t
-       JOIN users u ON ((u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email)) OR LOWER(SPLIT_PART(COALESCE(t.email, ''), '@', 1)) = LOWER(u.username) OR LOWER(COALESCE(t.employee_number, '')) = LOWER(u.username) OR LOWER(COALESCE(t.first_name, '')) = LOWER(u.username))
+       JOIN users u ON (u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email))
        WHERE u.user_id = $1`,
       [req.user.user_id]
     );
@@ -220,7 +210,7 @@ async function getMyAssignments(req, res) {
       JOIN subjects s ON ta.subject_id = s.subject_id
       JOIN classes c ON ta.class_id = c.class_id
       JOIN teachers t ON ta.teacher_id = t.teacher_id
-      JOIN users u ON ((u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email)) OR LOWER(SPLIT_PART(COALESCE(t.email, ''), '@', 1)) = LOWER(u.username) OR LOWER(COALESCE(t.employee_number, '')) = LOWER(u.username) OR LOWER(COALESCE(t.first_name, '')) = LOWER(u.username))
+      JOIN users u ON (u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email))
       WHERE u.user_id = $1 AND ta.academic_year = $2
       ORDER BY ta.academic_year DESC, c.class_name
     `, [req.user.user_id, academicYear]);
@@ -246,7 +236,7 @@ async function getMyStudents(req, res) {
     const check = await pool.query(`
       SELECT 1 FROM teaching_assignments ta
       JOIN teachers t ON ta.teacher_id = t.teacher_id
-      JOIN users u ON ((u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email)) OR LOWER(SPLIT_PART(COALESCE(t.email, ''), '@', 1)) = LOWER(u.username) OR LOWER(COALESCE(t.employee_number, '')) = LOWER(u.username) OR LOWER(COALESCE(t.first_name, '')) = LOWER(u.username))
+      JOIN users u ON (u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email))
       WHERE u.user_id = $1 AND ta.class_id = $2 AND ta.academic_year = $3
     `, [req.user.user_id, class_id, academicYear]);
 
@@ -293,7 +283,7 @@ async function getAttendance(req, res) {
     const check = await pool.query(`
       SELECT 1 FROM teaching_assignments ta
       JOIN teachers t ON ta.teacher_id = t.teacher_id
-      JOIN users u ON ((u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email)) OR LOWER(SPLIT_PART(COALESCE(t.email, ''), '@', 1)) = LOWER(u.username) OR LOWER(COALESCE(t.employee_number, '')) = LOWER(u.username) OR LOWER(COALESCE(t.first_name, '')) = LOWER(u.username))
+      JOIN users u ON (u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email))
       WHERE u.user_id = $1 AND ta.class_id = $2
     `, [req.user.user_id, class_id]);
     if (check.rows.length === 0) {
@@ -335,7 +325,7 @@ async function markAttendance(req, res) {
       SELECT 1 FROM enrollments e
       JOIN teaching_assignments ta ON e.class_id = ta.class_id
       JOIN teachers t ON ta.teacher_id = t.teacher_id
-      JOIN users u ON ((u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email)) OR LOWER(SPLIT_PART(COALESCE(t.email, ''), '@', 1)) = LOWER(u.username) OR LOWER(COALESCE(t.employee_number, '')) = LOWER(u.username) OR LOWER(COALESCE(t.first_name, '')) = LOWER(u.username))
+      JOIN users u ON (u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email))
       WHERE e.enrollment_id = $1 AND u.user_id = $2
     `, [enrollment_id, req.user.user_id]);
     if (ownerCheck.rows.length === 0) {
@@ -386,7 +376,7 @@ async function getGrades(req, res) {
     const check = await pool.query(`
       SELECT 1 FROM teaching_assignments ta
       JOIN teachers t ON ta.teacher_id = t.teacher_id
-      JOIN users u ON ((u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email)) OR LOWER(SPLIT_PART(COALESCE(t.email, ''), '@', 1)) = LOWER(u.username) OR LOWER(COALESCE(t.employee_number, '')) = LOWER(u.username) OR LOWER(COALESCE(t.first_name, '')) = LOWER(u.username))
+      JOIN users u ON (u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email))
       WHERE u.user_id = $1 AND ta.class_id = $2 AND ta.academic_year = $3
     `, [req.user.user_id, class_id, academicYear]);
     if (check.rows.length === 0) {
@@ -437,7 +427,7 @@ async function enterGrade(req, res) {
       SELECT 1 FROM enrollments e
       JOIN teaching_assignments ta ON e.class_id = ta.class_id
       JOIN teachers t ON ta.teacher_id = t.teacher_id
-      JOIN users u ON ((u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email)) OR LOWER(SPLIT_PART(COALESCE(t.email, ''), '@', 1)) = LOWER(u.username) OR LOWER(COALESCE(t.employee_number, '')) = LOWER(u.username) OR LOWER(COALESCE(t.first_name, '')) = LOWER(u.username))
+      JOIN users u ON (u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email))
       WHERE e.enrollment_id = $1 AND u.user_id = $2
     `, [enrollment_id, req.user.user_id]);
     if (ownerCheck.rows.length === 0) {
@@ -523,7 +513,7 @@ async function getHomework(req, res) {
       JOIN subjects s ON h.subject_id = s.subject_id
       JOIN classes c ON h.class_id = c.class_id
       JOIN teachers t ON h.teacher_id = t.teacher_id
-      JOIN users u ON ((u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email)) OR LOWER(SPLIT_PART(COALESCE(t.email, ''), '@', 1)) = LOWER(u.username) OR LOWER(COALESCE(t.employee_number, '')) = LOWER(u.username) OR LOWER(COALESCE(t.first_name, '')) = LOWER(u.username))
+      JOIN users u ON (u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email))
       WHERE u.user_id = $1
         AND EXISTS (
           SELECT 1 FROM teaching_assignments ta
@@ -551,7 +541,7 @@ async function createHomework(req, res) {
     // Get teacher_id from user
     const teacherRes = await pool.query(`
       SELECT t.teacher_id FROM teachers t
-      JOIN users u ON ((u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email)) OR LOWER(SPLIT_PART(COALESCE(t.email, ''), '@', 1)) = LOWER(u.username) OR LOWER(COALESCE(t.employee_number, '')) = LOWER(u.username) OR LOWER(COALESCE(t.first_name, '')) = LOWER(u.username))
+      JOIN users u ON (u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email))
       WHERE u.user_id = $1
     `, [req.user.user_id]);
 
@@ -591,7 +581,7 @@ async function updateHomework(req, res) {
     const existing = await pool.query(`
       SELECT h.* FROM homework h
       JOIN teachers t ON h.teacher_id = t.teacher_id
-      JOIN users u ON ((u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email)) OR LOWER(SPLIT_PART(COALESCE(t.email, ''), '@', 1)) = LOWER(u.username) OR LOWER(COALESCE(t.employee_number, '')) = LOWER(u.username) OR LOWER(COALESCE(t.first_name, '')) = LOWER(u.username))
+      JOIN users u ON (u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email))
       WHERE h.homework_id = $1 AND u.user_id = $2
     `, [id, req.user.user_id]);
 
@@ -626,7 +616,7 @@ async function deleteHomework(req, res) {
     const existing = await pool.query(`
       SELECT h.* FROM homework h
       JOIN teachers t ON h.teacher_id = t.teacher_id
-      JOIN users u ON ((u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email)) OR LOWER(SPLIT_PART(COALESCE(t.email, ''), '@', 1)) = LOWER(u.username) OR LOWER(COALESCE(t.employee_number, '')) = LOWER(u.username) OR LOWER(COALESCE(t.first_name, '')) = LOWER(u.username))
+      JOIN users u ON (u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email))
       WHERE h.homework_id = $1 AND u.user_id = $2
     `, [id, req.user.user_id]);
 
@@ -673,7 +663,7 @@ async function getDeletedHomework(req, res) {
       JOIN subjects s ON dh.subject_id = s.subject_id
       JOIN classes c ON dh.class_id = c.class_id
       JOIN teachers t ON dh.teacher_id = t.teacher_id
-      JOIN users u ON ((u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email)) OR LOWER(SPLIT_PART(COALESCE(t.email, ''), '@', 1)) = LOWER(u.username) OR LOWER(COALESCE(t.employee_number, '')) = LOWER(u.username) OR LOWER(COALESCE(t.first_name, '')) = LOWER(u.username))
+      JOIN users u ON (u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email))
       WHERE u.user_id = $1
         AND EXISTS (
           SELECT 1 FROM teaching_assignments ta
@@ -700,7 +690,7 @@ async function restoreDeletedHomework(req, res) {
       `SELECT dh.*
        FROM deleted_homework dh
        JOIN teachers t ON dh.teacher_id = t.teacher_id
-       JOIN users u ON ((u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email)) OR LOWER(SPLIT_PART(COALESCE(t.email, ''), '@', 1)) = LOWER(u.username) OR LOWER(COALESCE(t.employee_number, '')) = LOWER(u.username) OR LOWER(COALESCE(t.first_name, '')) = LOWER(u.username))
+       JOIN users u ON (u.email IS NOT NULL AND t.email IS NOT NULL AND LOWER(t.email) = LOWER(u.email))
        WHERE dh.deleted_homework_id = $1 AND u.user_id = $2
        LIMIT 1`,
       [id, req.user.user_id]
@@ -768,10 +758,7 @@ async function getMyMessages(req, res) {
            STRING_AGG(DISTINCT s.first_name || ' ' || s.last_name, ', ') AS linked_student_names,
            STRING_AGG(DISTINCT cls.class_name, ', ') AS linked_class_names
          FROM users pu
-         JOIN parents p ON (
-           (pu.email IS NOT NULL AND p.email IS NOT NULL AND LOWER(p.email) = LOWER(pu.email))
-           OR LOWER(SPLIT_PART(COALESCE(p.email, ''), '@', 1)) = LOWER(pu.username)
-         )
+         JOIN parents p ON pu.email IS NOT NULL AND p.email IS NOT NULL AND LOWER(p.email) = LOWER(pu.email)
          LEFT JOIN parent_student ps ON ps.parent_id = p.parent_id
          LEFT JOIN students s ON s.student_id = ps.student_id
          LEFT JOIN enrollments e ON e.student_id = s.student_id AND e.status = 'active'
@@ -840,6 +827,10 @@ async function getMessageConversation(req, res) {
     const rootRes = await pool.query('SELECT * FROM messages WHERE message_id = $1 LIMIT 1', [messageId]);
     if (rootRes.rows.length === 0) return res.status(404).json({ error: 'Message not found' });
     const root = rootRes.rows[0];
+    if (root.message_type !== 'private' ||
+        (root.sender_id !== req.user.user_id && root.recipient_id !== req.user.user_id)) {
+      return res.status(403).json({ error: 'Not allowed to access this conversation' });
+    }
 
     const otherParty = root.sender_id === req.user.user_id ? root.recipient_id : root.sender_id;
     const allowedParents = await getAllowedParentUsers(req.user.user_id);
@@ -861,10 +852,7 @@ async function getMessageConversation(req, res) {
            STRING_AGG(DISTINCT s.first_name || ' ' || s.last_name, ', ') AS linked_student_names,
            STRING_AGG(DISTINCT cls.class_name, ', ') AS linked_class_names
          FROM users pu
-         JOIN parents p ON (
-           (pu.email IS NOT NULL AND p.email IS NOT NULL AND LOWER(p.email) = LOWER(pu.email))
-           OR LOWER(SPLIT_PART(COALESCE(p.email, ''), '@', 1)) = LOWER(pu.username)
-         )
+         JOIN parents p ON pu.email IS NOT NULL AND p.email IS NOT NULL AND LOWER(p.email) = LOWER(pu.email)
          LEFT JOIN parent_student ps ON ps.parent_id = p.parent_id
          LEFT JOIN students s ON s.student_id = ps.student_id
          LEFT JOIN enrollments e ON e.student_id = s.student_id AND e.status = 'active'
@@ -873,9 +861,10 @@ async function getMessageConversation(req, res) {
          GROUP BY p.first_name, p.last_name
          LIMIT 1
        ) pc ON TRUE
-       WHERE m.message_id = $1 OR m.parent_message_id = $1
+       WHERE (m.message_id = $1 OR m.parent_message_id = $1)
+         AND (m.sender_id = $2 OR m.recipient_id = $2)
        ORDER BY m.created_at ASC`,
-      [messageId]
+      [messageId, req.user.user_id]
     );
 
     await pool.query(
@@ -904,8 +893,9 @@ async function replyMessage(req, res) {
     const orig = await pool.query('SELECT * FROM messages WHERE message_id = $1 LIMIT 1', [messageId]);
     if (orig.rows.length === 0) return res.status(404).json({ error: 'Message not found' });
     const origMsg = orig.rows[0];
-    if (origMsg.message_type !== 'private') {
-      return res.status(403).json({ error: 'Can only reply to private messages' });
+    if (origMsg.message_type !== 'private' ||
+        (origMsg.sender_id !== req.user.user_id && origMsg.recipient_id !== req.user.user_id)) {
+      return res.status(403).json({ error: 'Not allowed to reply to this conversation' });
     }
 
     const recipientId = origMsg.sender_id === req.user.user_id ? origMsg.recipient_id : origMsg.sender_id;

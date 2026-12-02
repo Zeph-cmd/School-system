@@ -104,13 +104,32 @@
       <div id="sec-priority" class="section">
         <h1>Priority</h1>
         <div class="record-card" style="max-width:620px;">
-          <div class="form-group">
-            <label for="priorityClass">Class</label>
-            <select id="priorityClass"></select>
+          <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
+            <div class="form-group" style="flex:1; min-width:140px;">
+              <label for="priorityYear">Academic Year</label>
+              <select id="priorityYear"></select>
+            </div>
+            <div class="form-group" style="flex:1; min-width:120px;">
+              <label for="priorityTerm">Term</label>
+              <select id="priorityTerm">
+                <option value="">All Terms</option>
+                <option value="Term 1">Term 1</option>
+                <option value="Term 2">Term 2</option>
+                <option value="Term 3">Term 3</option>
+              </select>
+            </div>
+            <div class="form-group" style="flex:1; min-width:140px;">
+              <label for="priorityClass">Class</label>
+              <select id="priorityClass"></select>
+            </div>
           </div>
           <div class="form-group">
             <label for="priorityStudent">Student</label>
             <select id="priorityStudent"></select>
+          </div>
+          <div class="form-group">
+            <label for="priorityFrom">From</label>
+            <input id="priorityFrom" type="text" readonly>
           </div>
           <div class="form-group">
             <label for="priorityDecision">Decision</label>
@@ -123,14 +142,25 @@
           </div>
           <div id="priorityClassFields" style="display:none;">
             <div class="form-group">
-              <label for="priorityFrom">From</label>
-              <input id="priorityFrom" type="text" readonly>
-            </div>
-            <div class="form-group">
-              <label for="priorityTo">To</label>
+              <label for="priorityTo">To Class</label>
               <select id="priorityTo"></select>
             </div>
           </div>
+          <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
+            <div class="form-group" style="flex:1; min-width:140px;">
+              <label for="priorityEffYear">Effective Academic Year</label>
+              <select id="priorityEffYear"></select>
+            </div>
+            <div class="form-group" style="flex:1; min-width:120px;">
+              <label for="priorityEffTerm">Effective Term</label>
+              <select id="priorityEffTerm">
+                <option value="Term 1">Term 1</option>
+                <option value="Term 2">Term 2</option>
+                <option value="Term 3">Term 3</option>
+              </select>
+            </div>
+          </div>
+          <p style="font-size:0.85rem; color:#64748b; margin:0 0 0.75rem;">Changes are applied immediately, not scheduled. The selected year and term label the new enrollment.</p>
           <div class="modal-actions">
             <button type="button" class="btn btn-primary" id="prioritySaveBtn">Save Decision</button>
           </div>
@@ -883,53 +913,79 @@
     }
 
     async function loadPriority() {
-      const [students, classes] = await Promise.all([
-        dataCache.studentsList?.length ? dataCache.studentsList : api(`${API}/students`),
-        dataCache.classes ? Object.values(dataCache.classes) : api(`${API}/classes`),
+      const [students, classes, yearSettings] = await Promise.all([
+        api(`${API}/students`),
+        api(`${API}/classes`),
+        api(`${API}/academic-year-settings`),
       ]);
-      if (!students || !classes) return;
+      if (!students || !classes || students.error || classes.error) return;
       dataCache.studentsList = students;
       dataCache.classes = Object.fromEntries(classes.map((c) => [c.class_id, c]));
-      const studentSelect = document.getElementById('priorityStudent');
-      const priorityClassSelect = document.getElementById('priorityClass');
-      const classSelect = document.getElementById('priorityTo');
-      priorityStudents = students.filter((s) => s.current_class_id);
-      priorityClassSelect.innerHTML = '<option value="">Choose class...</option>' + classes
+      const currentYear = String(yearSettings?.current_academic_year || '').trim();
+      const nextYear = String(yearSettings?.next_academic_year || '').trim();
+      priorityStudents = students.filter((s) => s.current_class_id && s.current_enrollment_status === 'active');
+
+      const classOptions = classes
         .map((c) => `<option value="${c.class_id}">${escHtml(c.class_name)} (${escHtml(c.level)})</option>`)
         .join('');
-      classSelect.innerHTML = classes
-        .map((c) => `<option value="${c.class_id}">${escHtml(c.class_name)} (${escHtml(c.level)})</option>`)
-        .join('');
+      const yearSelect = document.getElementById('priorityYear');
+      const prevYear = yearSelect.value;
+      const years = [...new Set([currentYear, ...priorityStudents.map((s) => String(s.current_academic_year || '').trim())].filter(Boolean))].sort().reverse();
+      yearSelect.innerHTML = '<option value="">All Years</option>' + years
+        .map((y) => `<option value="${escHtml(y)}">${escHtml(y)}</option>`).join('');
+      yearSelect.value = years.includes(prevYear) ? prevYear : (years.includes(currentYear) ? currentYear : '');
+
+      const effYears = [...new Set([currentYear, nextYear, ...years].filter(Boolean))].sort();
+      const effYearSelect = document.getElementById('priorityEffYear');
+      effYearSelect.innerHTML = effYears.map((y) => `<option value="${escHtml(y)}">${escHtml(y)}</option>`).join('');
+      effYearSelect.value = nextYear || currentYear;
+      document.getElementById('priorityEffTerm').value = 'Term 1';
+
+      const classFilter = document.getElementById('priorityClass');
+      const prevClass = classFilter.value;
+      classFilter.innerHTML = '<option value="">All classes</option>' + classOptions;
+      classFilter.value = prevClass;
+      document.getElementById('priorityTo').innerHTML = classOptions;
       renderPriorityStudents();
-      updatePriorityFields();
+    }
+
+    function priorityStudentLabel(s) {
+      return `${s.current_class_name || '-'} · ${s.current_academic_year || '-'} · ${s.current_term || 'Term 1'}`;
     }
 
     function renderPriorityStudents() {
       const classId = document.getElementById('priorityClass')?.value || '';
+      const year = document.getElementById('priorityYear')?.value || '';
+      const term = document.getElementById('priorityTerm')?.value || '';
       const studentSelect = document.getElementById('priorityStudent');
       if (!studentSelect) return;
-      studentSelect.innerHTML = '<option value="">Choose student...</option>' + priorityStudents
+      const list = priorityStudents
         .filter((s) => !classId || String(s.current_class_id) === String(classId))
-        .map((s) => `<option value="${s.student_id}">${escHtml(`${s.first_name} ${s.last_name}`)}</option>`)
+        .filter((s) => !year || String(s.current_academic_year || '').trim() === year)
+        .filter((s) => !term || String(s.current_term || 'Term 1') <= term);
+      studentSelect.innerHTML = (list.length ? '<option value="">Choose student...</option>' : '<option value="">No students for this year / term / class</option>') + list
+        .map((s) => `<option value="${s.student_id}">${escHtml(`${s.first_name} ${s.last_name} — ${priorityStudentLabel(s)}`)}</option>`)
         .join('');
       updatePriorityFields();
     }
 
     function updatePriorityFields() {
-      const student = dataCache.studentsList?.find((s) => String(s.student_id) === String(document.getElementById('priorityStudent')?.value));
+      const student = priorityStudents.find((s) => String(s.student_id) === String(document.getElementById('priorityStudent')?.value));
       const decision = document.getElementById('priorityDecision')?.value || '';
       const fields = document.getElementById('priorityClassFields');
       const from = document.getElementById('priorityFrom');
-      if (!student || !fields || !from) return;
-      from.value = student.current_class_name || '-';
-      fields.style.display = decision === 'keep' ? 'none' : decision ? 'block' : 'none';
+      if (!fields || !from) return;
+      from.value = student ? priorityStudentLabel(student) : '';
+      fields.style.display = decision && decision !== 'keep' ? 'block' : 'none';
     }
 
     async function savePriorityDecision() {
       const studentId = document.getElementById('priorityStudent')?.value;
       const decision = document.getElementById('priorityDecision')?.value;
       const toClassId = document.getElementById('priorityTo')?.value;
-      const student = dataCache.studentsList?.find((s) => String(s.student_id) === String(studentId));
+      const effYear = document.getElementById('priorityEffYear')?.value || '';
+      const effTerm = document.getElementById('priorityEffTerm')?.value || '';
+      const student = priorityStudents.find((s) => String(s.student_id) === String(studentId));
       if (!studentId || !decision || !student) {
         showAlert('Select a student and decision first.', 'error');
         return;
@@ -938,10 +994,23 @@
         showAlert('Select a destination class.', 'error');
         return;
       }
-      const decisionText = decision === 'keep' ? `keep ${student.first_name} ${student.last_name} in ${student.current_class_name}` : `${decision} ${student.first_name} ${student.last_name} from ${student.current_class_name}`;
-      const { confirmed } = await openActionDialog({ title: 'Confirm priority decision', message: `Are you sure you want to ${decisionText}?`, okLabel: 'Save' });
+      if (!effYear || !effTerm) {
+        showAlert('Select the effective academic year and term.', 'error');
+        return;
+      }
+      const name = `${student.first_name} ${student.last_name}`;
+      const fromText = `${student.current_class_name} (${student.current_academic_year} ${student.current_term || 'Term 1'})`;
+      const toClassName = decision === 'keep' ? student.current_class_name : (dataCache.classes?.[toClassId]?.class_name || 'selected class');
+      const verb = decision === 'keep' ? 'Keep' : decision === 'promote' ? 'Promote' : 'Demote';
+      const message = `${verb} ${name} from ${fromText} → ${toClassName} (${effYear} ${effTerm})? This change takes effect immediately.`;
+      const { confirmed } = await openActionDialog({ title: 'Confirm priority decision', message, okLabel: 'Save' });
       if (!confirmed) return;
-      const res = await api(`${API}/students/${studentId}/reclassify`, 'POST', { action: decision, to_class_id: decision === 'keep' ? null : Number(toClassId) });
+      const res = await api(`${API}/students/${studentId}/reclassify`, 'POST', {
+        action: decision,
+        to_class_id: decision === 'keep' ? null : Number(toClassId),
+        academic_year: effYear,
+        term: effTerm,
+      });
       if (res && !res.error) {
         showAlert(res.message || 'Priority decision saved');
         await loadStudents();
@@ -2322,6 +2391,8 @@
 
     // Initial load
     document.getElementById('priorityClass')?.addEventListener('change', renderPriorityStudents);
+    document.getElementById('priorityYear')?.addEventListener('change', renderPriorityStudents);
+    document.getElementById('priorityTerm')?.addEventListener('change', renderPriorityStudents);
     document.getElementById('priorityStudent')?.addEventListener('change', updatePriorityFields);
     document.getElementById('priorityDecision')?.addEventListener('change', updatePriorityFields);
     document.getElementById('prioritySaveBtn')?.addEventListener('click', savePriorityDecision);

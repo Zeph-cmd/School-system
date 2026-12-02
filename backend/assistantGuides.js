@@ -14,17 +14,18 @@ const ASSISTANT_GUIDES = {
 - Students: add, edit, delete students; suspend and reactivate accounts; promote to the next class/level or reclassify into a different class; set per-student tuition amounts. When adding a student you must pick a Starting Class and a Starting Term (Term 1, 2 or 3); the student is enrolled in that class for the current academic year and term.
 - Teachers: add, edit, delete teacher records with subject specializations.
 - Parents: add and manage parent records; link parents to their children (Parent-Student Links) — a parent can have multiple children linked, and duplicate links are rejected.
-- Classes: create classes with a level; View Class shows its roster with filters by Academic Year AND Term (Term 1, 2, 3 or All Terms); each class can have a tuition template that applies to its enrollments.
+- Classes: create classes with a level; View Class shows its roster with filters by academic year and term; each class can have a tuition template.
+- Priority: filter students by academic year, term and class, select a student and choose promote, demote or keep. Choose the effective academic year and term, check the destination and confirm the decision.
 - Subjects: manage the subject list.
-- Enrollments: class membership is per academic year AND per term; creating an enrollment stamps the current term.
-- Fees: track tuition due/paid per student-enrollment; update payments.
-- Teaching Assignments: assign teachers to classes per subject and academic year.
+- Enrollments: class membership records an academic year and starting term.
+- Fees: choose the academic year and term to review tuition due and payments; update payments in the fees section.
+- Teaching Assignments: assign teachers to classes per subject, academic year and term.
 - Homework: monitor homework set by teachers.
 - Users & Roles: manage login accounts and role assignments; accounts can be pending, approved, suspended.
 - Registrations: approve or reject new sign-up requests.
 - Grade Requests: control whether teachers may edit entered grades (approval gate for grade changes).
 - Notifications: view system notifications.
-- Activity & Audit Logs: audit logs tag each admin access as "Device N" — a stable device identity that survives IP changes; the IP is still recorded as secondary info.
+- Activity & Audit Logs: inspect recorded actions, users, timestamps, changes and device labels when available. Device labels are not proof of a person's identity.
 - Messaging: broadcast messages and send private messages to teachers and parents.`,
 
   teacher: `TEACHER PANEL GUIDE (you are helping a teacher):
