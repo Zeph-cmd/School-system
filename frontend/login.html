@@ -12,6 +12,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="School Mgmt">
+  <script src="/pwa.js" defer></script>
   <style>
     /* Role Picker */
     .role-picker { display: flex; gap: 1rem; justify-content: center; margin-bottom: 1.5rem; flex-wrap: wrap; }
@@ -38,6 +39,9 @@
     .parent-fields { display: none; }
     .parent-fields.show { display: block; }
     .login-card { max-width: 450px; }
+    .pwa-install-help { margin-bottom: 1rem; text-align: center; }
+    .pwa-install-help button { width: 100%; }
+    .pwa-install-help p { margin: 0.6rem 0 0; font-size: 0.85rem; color: var(--text-light); }
     .password-field { position: relative; }
     .password-field input { padding-right: 3rem; }
     .password-toggle {
@@ -85,6 +89,10 @@
     <div class="login-card">
       <h1>School Management</h1>
       <div id="alert"></div>
+      <div class="pwa-install-help">
+        <button id="pwaInstallButton" class="btn btn-primary" type="button" hidden>Install app</button>
+        <p id="iosInstallInstructions" hidden>On iPhone, open this page in Safari, tap Share, then Add to Home Screen.</p>
+      </div>
 
       <!-- ── LOGIN FLOW ─────────────────────────────── -->
       <div id="loginFlow">

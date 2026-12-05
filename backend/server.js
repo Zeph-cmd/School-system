@@ -21,6 +21,10 @@ function isAllowedClient(req) {
   if (userAgent.includes(APP_USER_AGENT)) {
     return true;
   }
+  // Android Chrome is the supported browser-based PWA install path.
+  if (userAgent.includes('android') && userAgent.includes('chrome/')) {
+    return true;
+  }
   // iOS Safari devices (PWA "Add to Home Screen" install path)
   if (userAgent.includes('iphone') || userAgent.includes('ipad')) {
     return true;
