@@ -175,7 +175,7 @@
         </div>
         <div class="table-container">
           <table><thead><tr>
-            <th>ID</th><th>Emp No</th><th>Name</th><th>Gender</th><th>Phone</th><th>Status</th><th>Actions</th>
+            <th>ID</th><th>Emp No</th><th>Name</th><th>Gender</th><th>Phone</th><th>Status</th><th>Telegram</th><th>Actions</th>
           </tr></thead><tbody id="teachersTable"></tbody></table>
         </div>
       </div>
@@ -189,7 +189,7 @@
         </div>
         <div class="table-container">
           <table><thead><tr>
-            <th>ID</th><th>Name</th><th>Phone</th><th>Email</th><th>Relationship</th><th>Children</th><th>Actions</th>
+            <th>ID</th><th>Name</th><th>Phone</th><th>Email</th><th>Relationship</th><th>Children</th><th>Telegram</th><th>Actions</th>
           </tr></thead><tbody id="parentsTable"></tbody></table>
         </div>
       </div>
@@ -431,6 +431,23 @@
     </div>
   </div>
 
+  <div class="modal-overlay" id="telegramLinkModal" role="dialog" aria-modal="true" aria-labelledby="telegramLinkTitle">
+    <div class="modal" style="max-width: 520px;">
+      <h2 id="telegramLinkTitle">Telegram link</h2>
+      <p style="color:var(--text-light);">This link can be used once and expires in 7 days.</p>
+      <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin:1rem 0;">
+        <a id="telegramLinkAnchor" target="_blank" rel="noopener noreferrer" style="flex:1; min-width:220px; overflow-wrap:anywhere;"></a>
+        <button type="button" class="btn btn-primary btn-sm" onclick="copyTelegramLink()">Copy</button>
+      </div>
+      <div id="telegramQrCode" style="display:flex; justify-content:center; padding:0.75rem 0;" aria-label="QR code for Telegram link"></div>
+      <p id="telegramCopyStatus" role="status" style="min-height:1.25rem; color:var(--text-light);"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="closeTelegramLinkModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/shared/qrcodejs.min.js"></script>
   <script>
     const API = '/api/admin';
     const token = localStorage.getItem('token');
@@ -1033,9 +1050,101 @@
       renderStudentsTable(filtered);
     }
 
+    async function loadTelegramAccounts() {
+      const accounts = await api(`${API}/telegram/accounts`);
+      if (!Array.isArray(accounts)) {
+        dataCache.telegramAccounts = null;
+        showAlert('Telegram status unavailable. Confirm the Telegram tables have been created.', 'error');
+        return;
+      }
+      dataCache.telegramAccounts = accounts;
+    }
+
+    function findTelegramAccount(profile, role) {
+      if (!Array.isArray(dataCache.telegramAccounts)) return null;
+      const email = String(profile.email || '').trim().toLowerCase();
+      if (!email) return null;
+      const matches = dataCache.telegramAccounts.filter(account =>
+        account.role === role && String(account.email || '').trim().toLowerCase() === email
+      );
+      return matches.length === 1 ? matches[0] : null;
+    }
+
+    function telegramCell(profile, role) {
+      const accountsLoaded = Array.isArray(dataCache.telegramAccounts);
+      const account = accountsLoaded ? findTelegramAccount(profile, role) : null;
+      const linked = Boolean(account && account.linked);
+      const label = !accountsLoaded ? 'Unavailable' : (linked ? 'Linked' : 'Not linked');
+      const badgeClass = linked ? 'badge-active' : 'badge-inactive';
+      const userId = account ? Number(account.user_id) : 0;
+      const button = Number.isSafeInteger(userId) && userId > 0
+        ? `<button type="button" class="btn btn-primary btn-sm" onclick="createTelegramLinkFor(${userId}, '${role}')">Telegram</button>`
+        : `<button type="button" class="btn btn-primary btn-sm" disabled title="No matching ${role} login account">Telegram</button>`;
+      return `<td><span class="badge ${badgeClass}">${label}</span> ${button}</td>`;
+    }
+
+    async function createTelegramLinkFor(userId, role) {
+      const result = await api(`${API}/users/${userId}/telegram-link`, 'POST', { role });
+      if (!result || result.error || typeof result.deepLink !== 'string' || !result.deepLink.startsWith('https://t.me/')) {
+        showAlert(result?.error || 'Failed to create Telegram link.', 'error');
+        return;
+      }
+
+      const anchor = document.getElementById('telegramLinkAnchor');
+      const qrContainer = document.getElementById('telegramQrCode');
+      anchor.href = result.deepLink;
+      anchor.textContent = result.deepLink;
+      qrContainer.replaceChildren();
+      document.getElementById('telegramCopyStatus').textContent = 'Single-use link; expires in 7 days.';
+      if (typeof QRCode === 'function') {
+        new QRCode(qrContainer, {
+          text: result.deepLink,
+          width: 220,
+          height: 220,
+          correctLevel: QRCode.CorrectLevel.M,
+        });
+      } else {
+        document.getElementById('telegramCopyStatus').textContent += ' QR generation is unavailable.';
+      }
+      document.getElementById('telegramLinkModal').classList.add('show');
+    }
+
+    async function copyTelegramLink() {
+      const link = document.getElementById('telegramLinkAnchor').textContent;
+      const status = document.getElementById('telegramCopyStatus');
+      if (!link) return;
+
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(link);
+        } else {
+          const input = document.createElement('textarea');
+          input.value = link;
+          input.style.position = 'fixed';
+          input.style.opacity = '0';
+          document.body.appendChild(input);
+          input.select();
+          const copied = document.execCommand('copy');
+          input.remove();
+          if (!copied) throw new Error('Clipboard copy was not available');
+        }
+        status.textContent = 'Telegram link copied.';
+      } catch (error) {
+        status.textContent = 'Copy failed. Select and copy the link above.';
+      }
+    }
+
+    function closeTelegramLinkModal() {
+      document.getElementById('telegramLinkModal').classList.remove('show');
+      document.getElementById('telegramLinkAnchor').removeAttribute('href');
+      document.getElementById('telegramLinkAnchor').textContent = '';
+      document.getElementById('telegramQrCode').replaceChildren();
+      document.getElementById('telegramCopyStatus').textContent = '';
+    }
+
     // ── Teachers ────────────────────────────────────
     async function loadTeachers() {
-      const data = await api(`${API}/teachers`);
+      const [data] = await Promise.all([api(`${API}/teachers`), loadTelegramAccounts()]);
       if (!data) return;
       dataCache.teachers = {};
       data.forEach(t => dataCache.teachers[t.teacher_id] = t);
@@ -1043,13 +1152,14 @@
         <td>${t.teacher_id}</td><td>${t.employee_number}</td>
         <td>${t.first_name} ${t.last_name}</td><td>${t.gender || '-'}</td>
         <td>${t.phone}</td><td>${statusBadge(t.status)}</td>
+        ${telegramCell(t, 'teacher')}
         <td>${editDropdown('teachers', t.teacher_id)}</td>
       </tr>`).join('');
     }
 
     // ── Parents ─────────────────────────────────────
     async function loadParents() {
-      const data = await api(`${API}/parents`);
+      const [data] = await Promise.all([api(`${API}/parents`), loadTelegramAccounts()]);
       if (!data) return;
       dataCache.parents = {};
       dataCache.parentsList = data;
@@ -1084,6 +1194,7 @@
         <td>${p.first_name} ${p.last_name}</td><td>${p.phone}</td>
         <td>${p.email || '-'}</td><td>${p.relationship || '-'}</td>
         <td>${escHtml(p.children_names) || '-'}</td>
+        ${telegramCell(p, 'parent')}
         <td>${editDropdown('parents', p.parent_id, { showUpdate: Boolean(String(p.email || '').trim()) })}</td>
       </tr>`).join('');
     }

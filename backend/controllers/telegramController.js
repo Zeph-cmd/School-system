@@ -1,7 +1,32 @@
 const crypto = require('crypto');
 const pool = require('../config/db');
 
-const TELEGRAM_LINK_CODE_TTL_MINUTES = 15;
+const TELEGRAM_LINK_CODE_TTL = '7 days';
+
+async function getTelegramAccounts(req, res) {
+  try {
+    const result = await pool.query(
+      `SELECT DISTINCT u.user_id, u.email, r.role_name AS role,
+              EXISTS (
+                SELECT 1
+                FROM telegram_links tl
+                WHERE tl.user_id = u.user_id
+                  AND tl.role = r.role_name
+                  AND tl.active = TRUE
+              ) AS linked
+       FROM users u
+       JOIN user_roles ur ON ur.user_id = u.user_id
+       JOIN roles r ON r.role_id = ur.role_id
+       WHERE r.role_name IN ('teacher', 'parent')
+         AND NULLIF(TRIM(u.email), '') IS NOT NULL
+       ORDER BY r.role_name, u.user_id`
+    );
+    return res.json(result.rows);
+  } catch (error) {
+    console.error('getTelegramAccounts error:', error.message);
+    return res.status(500).json({ error: 'Failed to fetch Telegram account status' });
+  }
+}
 
 async function createTelegramLink(req, res) {
   const userId = Number(req.params.userId);
@@ -43,9 +68,9 @@ async function createTelegramLink(req, res) {
     const code = crypto.randomBytes(32).toString('base64url');
     const codeResult = await pool.query(
       `INSERT INTO telegram_link_codes (code, user_id, role, expires_at)
-       VALUES ($1, $2, $3, CURRENT_TIMESTAMP + INTERVAL '15 minutes')
+       VALUES ($1, $2, $3, CURRENT_TIMESTAMP + $4::interval)
        RETURNING expires_at`,
-      [code, userId, role]
+      [code, userId, role, TELEGRAM_LINK_CODE_TTL]
     );
 
     return res.status(201).json({
@@ -58,4 +83,4 @@ async function createTelegramLink(req, res) {
   }
 }
 
-module.exports = { createTelegramLink };
+module.exports = { getTelegramAccounts, createTelegramLink };

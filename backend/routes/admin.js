@@ -13,6 +13,7 @@ router.use(trackAdminDeviceAccess);
 
 // Dashboard
 router.get('/dashboard', admin.getDashboard);
+router.get('/telegram/accounts', telegram.getTelegramAccounts);
 router.post('/users/:userId/telegram-link', telegram.createTelegramLink);
 router.get('/grade-edit-status', admin.getGradeEditStatus);
 router.put('/grade-edit-status', admin.setGradeEditStatus);
