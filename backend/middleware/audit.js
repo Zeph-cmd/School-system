@@ -1,10 +1,11 @@
 const pool = require('../config/db');
+const { scheduleTelegramAuditAlert } = require('../utils/telegramNotifications');
 
 /**
  * Log an action to the audit_logs table.
  * Call this from controllers after any CREATE, UPDATE, or DELETE.
  */
-async function logAction({ userId, username, action, tableName, recordId, oldData, newData, ip }) {
+async function logAction({ userId, username, action, tableName, recordId, oldData, newData, ip, requestPath }) {
   try {
     await pool.query(
       `INSERT INTO audit_logs (user_id, username, action, table_name, record_id, old_data, new_data, ip_address)
@@ -24,6 +25,7 @@ async function logAction({ userId, username, action, tableName, recordId, oldDat
     // Don't let audit logging failures break the app
     console.error('Audit log error:', err.message);
   }
+  scheduleTelegramAuditAlert({ action, tableName, recordId, requestPath });
 }
 
 /**
@@ -72,6 +74,7 @@ function auditMiddleware(req, res, next) {
       action,
       tableName,
       recordId,
+      requestPath: (req.originalUrl || req.path || '').split('?')[0],
       oldData,
       newData: mergedNewData,
       ip: req.ip,
