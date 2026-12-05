@@ -9,6 +9,7 @@ const adminRoutes = require('./routes/admin');
 const teacherRoutes = require('./routes/teacher');
 const parentRoutes = require('./routes/parent');
 const assistantRoutes = require('./routes/assistant');
+const telegramRoutes = require('./routes/telegram');
 
 const app = express();
 app.set('trust proxy', true);
@@ -35,6 +36,7 @@ function sendRestrictedAccess(res) {
 app.use(cors());
 app.use(express.json());
 app.use(auditMiddleware);
+app.use('/telegram', telegramRoutes);
 
 app.use((req, res, next) => {
   if (req.path === '/access-restricted.html') {

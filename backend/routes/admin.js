@@ -4,6 +4,7 @@ const authenticate = require('../middleware/auth');
 const authorize = require('../middleware/role');
 const { trackAdminIpAccess, trackAdminDeviceAccess } = require('../middleware/adminAccessTracker');
 const admin = require('../controllers/adminController');
+const telegram = require('../controllers/telegramController');
 
 // All admin routes require authentication + admin role
 router.use(authenticate, authorize('admin'));
@@ -12,6 +13,7 @@ router.use(trackAdminDeviceAccess);
 
 // Dashboard
 router.get('/dashboard', admin.getDashboard);
+router.post('/users/:userId/telegram-link', telegram.createTelegramLink);
 router.get('/grade-edit-status', admin.getGradeEditStatus);
 router.put('/grade-edit-status', admin.setGradeEditStatus);
 router.get('/recovery-email', admin.getAdminRecoveryEmail);
