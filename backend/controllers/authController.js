@@ -403,7 +403,7 @@ async function login(req, res) {
     const token = jwt.sign(
       { user_id: user.user_id, username: user.username, roles },
       process.env.JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES_IN || '24h' }
+      { expiresIn: process.env.JWT_EXPIRES_IN || '24h', algorithm: 'HS256' }
     );
 
     res.json({

@@ -15,6 +15,17 @@ const app = express();
 app.set('trust proxy', true);
 const APP_USER_AGENT = (process.env.APP_USER_AGENT || 'FreeSchoolManagementApp/1.0').toLowerCase();
 
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  if (req.secure) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  }
+  next();
+});
+
 function isAllowedClient(req) {
   const userAgent = String(req.get('User-Agent') || '').toLowerCase();
   // Official Android WebView app
