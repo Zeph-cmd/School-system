@@ -30,6 +30,9 @@ Cross-panel reflection examples:
   - Parent contact-teacher options reduce accordingly.
 - Academic year changed in Admin:
   - Teacher and parent views shift to relevant year filters and active records.
+- Admin can generate a Telegram link for an eligible parent/teacher. The code is single-use and expires after 7 days; the account holder opens the link and taps **Start** to link their Telegram chat.
+- Telegram alerts are brief prompts to check the school app. A class broadcast alerts only linked parents whose children are actively enrolled in that class; alerts do not go to every user.
+- Grades, grade changes, fees, tuition, and financial details are excluded from Telegram alerts.
 
 ## Teacher Panel
 
@@ -61,7 +64,22 @@ Important logic:
 
 - Only `users.status = approved` can sign in.
 - `declined`, `suspended`, and `terminated` are blocked at login.
-- Role checks are enforced per panel route.
+- Role authorization is enforced on protected API route groups.
+- Admin login requires username and password. Parent/teacher login currently checks username and matching email but does not verify a password. The browser/device gate is not a substitute for authentication.
+
+## PWA Installation
+
+- Android: open the HTTPS Render service URL in Chrome; use the **Install app** prompt or Chrome's install menu.
+- iPhone/iPad: open the site in Safari, tap **Share**, then **Add to Home Screen**.
+- The service worker does not cache private pages or API responses; a network connection is required.
+
+## Telegram Alert Setup
+
+- Apply `database/migrations/20261205_telegram_alerts.sql` once to create the Telegram link/code/log tables if they do not already exist.
+- Set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, and `TELEGRAM_WEBHOOK_SECRET` in Render's private environment settings.
+- Register the Telegram webhook to `https://<render-service-host>/telegram/webhook` using the same secret.
+- The bot is one-way. The admin generates a link, sends it privately to the account holder, and they tap **Start** in Telegram to complete linking.
+- Delivery is scoped to affected active linked parents/teachers for supported non-grade, non-financial events. Telegram send failures do not fail the school-system operation.
 
 ## Messaging vs Recovery Email
 

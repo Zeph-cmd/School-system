@@ -20,9 +20,12 @@ Core runtime:
 ### 2.1 Auth model
 
 - Admin login: username + password
-- Teacher login: username + email
-- Parent login: username + email
-- JWT is used for protected APIs
+- Teacher login: username + email; the password field is not currently verified for this role.
+- Parent login: username + email; the password field is not currently verified for this role.
+- Teacher/parent registration does not ask the user to choose a password; the backend generates a temporary password, but the current login flow does not verify it.
+- Protected API groups verify HS256 JWTs and then load the current account status and roles from PostgreSQL.
+- The login and Telegram webhook endpoints are intentional public entry points. The mobile/browser User-Agent check is a compatibility gate, not authentication.
+- The current client gate allows the configured official-app User-Agent, Android Chrome, and iPhone/iPad User-Agents; desktop browser User-Agents are restricted.
 
 ### 2.2 Role authorization
 
@@ -44,6 +47,19 @@ Role guards are enforced on route groups:
 - Parent can reply in message conversations
 - Admin has admin messaging endpoints for private/broadcast workflows
 
+### 2.5 PWA and Telegram alerts
+
+- The PWA manifest is `frontend/manifest.json`; its start URL is `/login`.
+- Android users install from Chrome on the HTTPS Render URL. iPhone/iPad users use Safari's **Share -> Add to Home Screen** flow.
+- `frontend/service-worker.js` is network-only: it does not cache API responses or private page content, so offline access is not provided.
+- `frontend/pwa.js` registers the worker, exposes Chrome's install prompt on the login screen, and shows iOS install instructions.
+- Telegram linking and delivery are implemented in `backend/routes/telegram.js`, `backend/controllers/telegramController.js`, and `backend/telegram.js`.
+- Link codes are single-use and expire after 7 days. The webhook endpoint must be registered with Telegram as `https://<render-service-host>/telegram/webhook`, using `TELEGRAM_WEBHOOK_SECRET`.
+- `database/migrations/20261205_telegram_alerts.sql` creates the three Telegram tables. Apply it manually once to the shared PostgreSQL database; do not rerun it if the tables already exist.
+- Alerts are generic and sent only to directly affected, actively linked parents/teachers for supported non-grade, non-financial events. A class broadcast targets parents with students in that active class, not all users. Grades, grade changes, fees, tuition, and other financial data are excluded.
+- The bot only sends alerts; messages to the bot receive a prompt to use the school app. Configure `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, and `TELEGRAM_WEBHOOK_SECRET` as private backend environment variables. Never put the bot token in source or logs.
+- Telegram send or recipient-lookup failures are logged and do not alter the school operation's response.
+
 ## 3. Data and Environment
 
 Required environment variables:
@@ -55,6 +71,12 @@ Required environment variables:
 - DB_USER
 - DB_PASSWORD
 - DB_NAME
+
+Telegram (when enabling the one-way alert integration):
+
+- TELEGRAM_BOT_TOKEN
+- TELEGRAM_BOT_USERNAME
+- TELEGRAM_WEBHOOK_SECRET
 
 Email-related (if SMTP features are used):
 
@@ -92,104 +114,39 @@ Full regression scan:
 node tests/system-scan.js
 ```
 
-## 5. Deployment Plan (Next)
+## 5. Current Deployment (Render + PostgreSQL)
 
-This section captures the requested rollout plan:
+The Express service serves both the static PWA and API from one origin, so a separate frontend domain is not required. Render's provided HTTPS service hostname is sufficient; purchasing a custom domain is optional. The current server client gate permits Android Chrome and iPhone/iPad browser User-Agents, not ordinary desktop browsers.
 
-- Frontend -> Vercel
-- Backend -> Render
-- Database -> Supabase
+1. Connect the GitHub repository to a Render Web Service.
+2. Use `npm install` as the build command if required and `npm start` as the start command.
+3. Set the required `JWT_SECRET` and `DB_*` values in Render's environment settings. Add SMTP variables only if email features are used.
+4. If Telegram alerts are enabled, also set the Telegram variables listed above.
+5. Apply the database schema/migrations to the shared PostgreSQL database. The Telegram migration must be applied once if its tables are not already present.
+6. Deploy and check `GET /api/health` on the Render hostname.
+7. If using Telegram, register its webhook at `https://<render-service-host>/telegram/webhook` with the configured webhook secret.
 
-## 6. Frontend Deployment on Vercel
+Do not put secrets in Git, documentation examples containing real credentials, browser code, or logs. Keep the PWA and API on the same origin unless routing/CORS are deliberately reconfigured.
 
-### Why
+## 6. HTTP and Authentication Security Notes
 
-- Good for static frontend hosting
-- Free tier available
-- Fast preview and production URLs
+- `backend/server.js` sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, CSP `frame-ancestors 'none'`, and `Referrer-Policy: strict-origin-when-cross-origin`. HSTS is sent on secure requests.
+- The CSP currently contains only the `frame-ancestors` directive; it is not a full resource policy.
+- CORS uses the default `cors()` middleware configuration, not an origin allowlist.
+- JWT signing and verification are pinned to HS256. Protected routes re-check the account's approved status and role membership in the database.
+- Parent/teacher login currently accepts username plus matching email without verifying a password. Do not describe this as password authentication or claim that a public app link / User-Agent gate protects account identity.
+- The Android Chrome and iOS User-Agent checks only govern browser access compatibility; they are not a security boundary because User-Agent headers can be imitated.
+- Rate limiting has not been added to the Express application. Do not describe the API as rate-limited.
 
-Expected URL pattern:
-
-- https://your-app.vercel.app
-
-### Steps
-
-1. Push repository to GitHub.
-2. Open Vercel and click New Project.
-3. Import the GitHub repository.
-4. Configure project as static frontend deployment.
-5. Deploy.
-
-### Important integration note
-
-Current frontend calls relative API paths like /api/auth and /api/admin. If frontend and backend are deployed on different domains, configure one of the following:
-
-- Vercel rewrites/proxy rules to your Render backend domain, or
-- Frontend base API URL configuration and update fetch calls accordingly.
-
-Without this, browser requests will target Vercel domain APIs and fail.
-
-## 7. Backend Deployment on Render
-
-### Why
-
-- Simple Node service hosting
-- Free tier available
-- Easy environment variable management
-
-Expected URL pattern:
-
-- https://your-api.onrender.com
-
-### Steps
-
-1. Open Render and create a Web Service.
-2. Connect the GitHub repository.
-3. Set build command (if needed): npm install
-4. Set start command: npm start
-5. Add environment variables (JWT_SECRET, DB_*, SMTP_* as needed).
-6. Deploy.
-
-Health check endpoint:
-
-- GET /api/health
-
-## 8. Database Deployment on Supabase
-
-### Why
-
-- Managed PostgreSQL
-- Good free tier
-- Built-in SQL and table management UI
-
-### Steps
-
-1. Create a Supabase project.
-2. Get the PostgreSQL connection details.
-3. Set DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME in Render service env to Supabase values.
-4. Run schema and migrations from database/init.sql and database/migrations.
-5. Seed only if needed for non-production environments.
-
-Connection string example:
-
-postgresql://user:password@host:port/db
-
-## 9. Suggested Production Cutover Sequence
-
-1. Provision Supabase and validate DB connectivity from local.
-2. Deploy backend to Render and verify /api/health.
-3. Point backend env vars to Supabase and re-verify.
-4. Deploy frontend on Vercel.
-5. Configure frontend-to-backend routing (rewrites or base API URL).
-6. Run smoke tests for login, role dashboards, grade approval flow, and messaging.
-
-## 10. Operational Checklist
+## 7. Operational Checklist
 
 Before go-live:
 
 - Rotate default credentials from seed data.
 - Set strong JWT_SECRET.
 - Configure SMTP for production sender.
-- Verify CORS policy in backend for frontend domain.
+- Verify the actual CORS configuration before deploying a separate frontend origin.
+- Never share parent/teacher login credentials; their current sign-in relies on username and email, not a password.
+- Confirm HTTPS on the Render hostname and rotate secrets if they are exposed.
 - Run node tests/system-scan.js against deployed environment where possible.
 - Confirm backup/restore plan for Supabase database.

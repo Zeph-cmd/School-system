@@ -1,15 +1,17 @@
 # School Management System
 
-Node.js + Express + PostgreSQL school management platform with role-based dashboards for Admin, Teacher, and Parent.
+Node.js + Express + PostgreSQL school management platform with role-specific dashboards for Admin, Teacher, and Parent.
 
 ## Current Capabilities
 
-- Strict role-based authentication and authorization.
+- Role authorization on protected Admin, Teacher, Parent, and Assistant API routes.
 - Admin-managed account approval workflow (teacher/parent registration requests).
 - Parent child-link request workflow with admin approval.
 - Grade change approval flow: teacher submits, admin approves/rejects, parent sees only approved data.
 - Teacher-parent private messaging scoped to assigned class relationships.
 - Full admin operations for students, teachers, parents, classes, subjects, enrollments, fees, assignments, and audit visibility.
+- Android Chrome PWA installation and iPhone Safari Add to Home Screen support.
+- Optional one-way Telegram alerts for linked parents and teachers, excluding grades and financial events.
 
 See full role-by-role feature detail in [ROLES_AND_FEATURES.md](ROLES_AND_FEATURES.md).
 
@@ -24,6 +26,9 @@ backend/
 	server.js
 frontend/
 	login.html
+	manifest.json
+	service-worker.js
+	pwa.js
 	admin/index.html
 	teacher/index.html
 	parent/index.html
@@ -51,7 +56,7 @@ npm install
 
 ```env
 PORT=3000
-JWT_SECRET=change-me
+JWT_SECRET=replace-with-a-long-random-secret
 
 DB_HOST=localhost
 DB_PORT=5432
@@ -82,12 +87,33 @@ npm start
 
 5. Open [http://localhost:3000/login](http://localhost:3000/login).
 
+The current client gate serves the app to Android Chrome and iPhone/iPad browsers (as well as the configured official mobile-app User-Agent). Desktop browser access is restricted; this is a compatibility gate, not authentication.
+
 ## Login and Registration Behavior
 
 - Admin login requires username + password.
-- Teacher/parent login requires username + email.
+- Teacher/parent login currently requires username + email and does not verify a password. Treat this as a known authentication limitation; the app link or browser restriction is not a substitute for user authentication.
 - Teacher/parent registration is strict: required fields must exactly match admin-maintained records.
 - New teacher/parent registrations are pending until admin approval.
+
+## PWA Installation
+
+- On Android, open the deployed HTTPS site in Chrome and use **Install app** when offered, or Chrome's install menu.
+- On iPhone/iPad, open the site in Safari and choose **Share -> Add to Home Screen**.
+- The service worker does not cache API responses or private page content; the app requires a network connection.
+
+## Telegram Alerts
+
+The bot sends one-way, generic alerts to directly affected parents/teachers with active Telegram links. Examples include attendance and homework updates or a class-targeted broadcast. It does not send grades or financial/fee information, and it does not send every event to every user.
+
+To enable alerts:
+
+1. Apply `database/migrations/20261205_telegram_alerts.sql` to the PostgreSQL database once.
+2. Set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, and `TELEGRAM_WEBHOOK_SECRET` in the backend deployment environment. Never commit or share the bot token.
+3. Configure Telegram's webhook to `https://<render-service-host>/telegram/webhook` using the same webhook secret.
+4. An admin generates a single-use link for a parent/teacher; the code expires after 7 days. The account holder opens the link in Telegram and taps **Start** to link their chat.
+
+Telegram alert delivery failures are logged and do not change the result of the school-system operation. No SQL changes are needed for PWA installation or HTTP security headers.
 
 ## Testing
 
@@ -110,4 +136,13 @@ node tests/system-scan.js
 - Teacher: `/api/teacher`
 - Parent: `/api/parent`
 
-For detailed technical operations, data flow, and deployment instructions (Vercel + Render + Supabase), see [DEV_TECHNICAL_GUIDE.md](DEV_TECHNICAL_GUIDE.md).
+## Security Notes
+
+- Protected API route groups require a valid JWT and role authorization; login, health, and Telegram webhook endpoints are intentional exceptions.
+- JWTs are signed and verified with HS256. Configure a strong, private `JWT_SECRET` in production.
+- The browser/client check is a compatibility gate, not an authentication boundary; User-Agent values can be spoofed.
+- The current browser gate allows Android Chrome and iPhone/iPad User-Agents; ordinary desktop browser User-Agents receive the restricted-access page.
+- The current baseline response headers include MIME-sniffing and framing protections, a referrer policy, and HSTS on HTTPS requests. This is not a complete Content Security Policy.
+- CORS currently uses the Express `cors()` defaults; it is not an origin allowlist.
+
+For detailed technical operations and Render/Supabase deployment instructions, see [DEV_TECHNICAL_GUIDE.md](DEV_TECHNICAL_GUIDE.md).

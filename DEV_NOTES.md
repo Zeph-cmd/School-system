@@ -13,6 +13,10 @@
 - Teacher messaging permission is dynamic: blocked when teacher status is not active.
 - Audit logs store metadata in JSON (`new_data._meta`), including device access tags.
 - Admin audit identity is device-based: the panel sends a persisted `X-Device-Id` fingerprint header; `trackAdminDeviceAccess` (`adminAccessTracker.js`) upserts it into `admin_device_registry` (stable `Device N` tag across IP changes) and `audit.js` writes `tag`, `device_label` (parsed from User-Agent), short `device_hash`, and `ip_address` into `_meta.admin_access`. Legacy logs keep their IP-based `Admin N` tags.
+- Parent/teacher sign-in currently checks username and matching email but does not verify a password. Do not describe the client/browser gate as authentication; User-Agent values can be imitated.
+- Protected API JWTs are explicitly HS256. `server.js` sets nosniff, anti-framing, `frame-ancestors 'none'`, strict-origin referrer policy, and HSTS for secure requests. The CSP is not a complete policy; default CORS remains unrestricted and the app has no Express rate limiter.
+- The PWA manifest starts at `/login`; Android Chrome has a browser install prompt and iOS Safari has Add to Home Screen support. The network-only service worker intentionally does not cache APIs/private content, and offline use is not supported.
+- Telegram alerts use the tables in `database/migrations/20261205_telegram_alerts.sql`. Codes are single-use/7-day, and the Telegram webhook must be registered at `/telegram/webhook` with the configured secret. Send generic alerts only to directly affected linked parents/teachers; keep grades and financial data out. `TELEGRAM_BOT_TOKEN` must remain a private environment variable.
 
 ## DB Structure (Core)
 
@@ -26,6 +30,7 @@
 - `messages`: private + broadcast communication threads.
 - `audit_logs`: action trail with old/new snapshots and request metadata.
 - `admin_ip_registry`: maps admin access IP to stable access numbers used in logs.
+- `telegram_links`, `telegram_link_codes`, `telegram_alerts_log`: linked chat records, expiring link codes, and delivery results for one-way non-grade/non-financial alerts.
 
 ## Status Conventions
 
