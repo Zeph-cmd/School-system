@@ -20,9 +20,8 @@ Core runtime:
 ### 2.1 Auth model
 
 - Admin login: username + password
-- Teacher login: username + email; the password field is not currently verified for this role.
-- Parent login: username + email; the password field is not currently verified for this role.
-- Teacher/parent registration does not ask the user to choose a password; the backend generates a temporary password, but the current login flow does not verify it.
+- Teacher, parent, and student login: username + password. Email remains on teacher/parent profiles for school-record linking and is not used to sign in.
+- Registration requires a password of at least 12 characters. Passwords are stored as bcrypt hashes. An existing parent must use their current password when requesting an additional child link.
 - Protected API groups verify HS256 JWTs and then load the current account status and roles from PostgreSQL.
 - The login and Telegram webhook endpoints are intentional public entry points. The mobile/browser User-Agent check is a compatibility gate, not authentication.
 - The current client gate allows the configured official-app User-Agent, Android Chrome, and iPhone/iPad User-Agents; desktop browser User-Agents are restricted.
@@ -71,6 +70,8 @@ Required environment variables:
 - DB_USER
 - DB_PASSWORD
 - DB_NAME
+- TRUST_PROXY_HOPS (defaults to 1 for the Render reverse proxy)
+- CORS_ALLOWED_ORIGINS (optional comma-separated exact origins; same-origin requests are allowed by default)
 
 Telegram (when enabling the one-way alert integration):
 
@@ -114,6 +115,23 @@ Full regression scan:
 node tests/system-scan.js
 ```
 
+Focused authentication and HTTP security tests:
+
+```bash
+npm run test:security
+```
+
+`npm run seed` and `npm run reset` clear School-OS tables and are only for disposable databases. Never run them against the shared or production database.
+
+For an approved account-only reset that retains school records, run the dry-run and then use the explicit confirmation flag:
+
+```bash
+npm run reset:accounts -- --dry-run
+npm run reset:accounts -- --confirm-all-account-reset
+```
+
+This resets login access, clears registration requests and Telegram link state, disables legacy accounts retained for email-log foreign keys, and seeds fresh admin/teacher/parent test logins linked to existing active profiles. It writes generated test credentials to an ignored local file under `database/`; keep that file private.
+
 ## 5. Current Deployment (Render + PostgreSQL)
 
 The Express service serves both the static PWA and API from one origin, so a separate frontend domain is not required. Render's provided HTTPS service hostname is sufficient; purchasing a custom domain is optional. The current server client gate permits Android Chrome and iPhone/iPad browser User-Agents, not ordinary desktop browsers.
@@ -132,11 +150,13 @@ Do not put secrets in Git, documentation examples containing real credentials, b
 
 - `backend/server.js` sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, CSP `frame-ancestors 'none'`, and `Referrer-Policy: strict-origin-when-cross-origin`. HSTS is sent on secure requests.
 - The CSP currently contains only the `frame-ancestors` directive; it is not a full resource policy.
-- CORS uses the default `cors()` middleware configuration, not an origin allowlist.
+- CORS defaults to same-origin only. Configure `CORS_ALLOWED_ORIGINS` with exact HTTP(S) origins only if a separate frontend origin is needed.
 - JWT signing and verification are pinned to HS256. Protected routes re-check the account's approved status and role membership in the database.
-- Parent/teacher login currently accepts username plus matching email without verifying a password. Do not describe this as password authentication or claim that a public app link / User-Agent gate protects account identity.
+- All supported login roles require a password; parent/teacher email is retained for profile linking and is not accepted as a sign-in factor. New registrations require 12+ character passwords, which are bcrypt-hashed.
 - The Android Chrome and iOS User-Agent checks only govern browser access compatibility; they are not a security boundary because User-Agent headers can be imitated.
-- Rate limiting has not been added to the Express application. Do not describe the API as rate-limited.
+- API requests are limited to 300 per IP per 15 minutes, login to five failed attempts per IP per 15 minutes, registration to 10 attempts per hour, and recovery routes to five attempts per 15 minutes. Responses include standard rate-limit headers and HTTP 429 with `Retry-After`.
+- Rate limiting uses an in-memory store per Node process. Configure a shared store before running multiple service instances.
+- `TRUST_PROXY_HOPS` defaults to one hop for Render. Forwarded-IP headers are only trusted through the configured proxy count.
 
 ## 7. Operational Checklist
 
@@ -146,7 +166,7 @@ Before go-live:
 - Set strong JWT_SECRET.
 - Configure SMTP for production sender.
 - Verify the actual CORS configuration before deploying a separate frontend origin.
-- Never share parent/teacher login credentials; their current sign-in relies on username and email, not a password.
+- Never share parent/teacher login credentials; their sign-in requires a password, while email is used for profile linking.
 - Confirm HTTPS on the Render hostname and rotate secrets if they are exposed.
 - Run node tests/system-scan.js against deployed environment where possible.
 - Confirm backup/restore plan for Supabase database.

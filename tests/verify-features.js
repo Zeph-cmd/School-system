@@ -5,6 +5,7 @@
  */
 const BASE = 'http://localhost:3000';
 const UA = 'FreeSchoolManagementApp/1.0';
+const credentials = require('./testCredentials');
 
 async function login(payload) {
   const res = await fetch(`${BASE}/api/auth/login`, {
@@ -45,7 +46,7 @@ async function api(path, token, method = 'GET', body) {
   try {
     // ---------- ADMIN ----------
     console.log('\n=== ADMIN PANEL ===');
-    const admin = await login({ username: 'admin', password: 'Admin@2026!', role: 'admin' });
+    const admin = await login({ username: 'admin', password: credentials.adminPassword, role: 'admin' });
     check('Admin login', admin.token);
 
     const notif = await api('/api/admin/notifications', admin.token);
@@ -117,7 +118,9 @@ async function api(path, token, method = 'GET', body) {
 
     // ---------- TEACHER ----------
     console.log('\n=== TEACHER PANEL ===');
-    const teacher = await login({ username: 'teacher1', email: 'teacher1@school.com', role: 'teacher' });
+    const teacher = await login({
+      username: 'teacher1', password: credentials.teacherPassword, role: 'teacher',
+    });
     check('Teacher login', teacher.token);
 
     const teacherUnread = await api('/api/teacher/messages/unread-count', teacher.token);
@@ -125,7 +128,9 @@ async function api(path, token, method = 'GET', body) {
 
     // ---------- PARENT ----------
     console.log('\n=== PARENT PANEL ===');
-    const parent = await login({ username: 'parent1', email: 'parent1@school.com', role: 'parent' });
+    const parent = await login({
+      username: 'parent1', password: credentials.parentPassword, role: 'parent',
+    });
     check('Parent login', parent.token);
 
     const parentUnread = await api('/api/parent/messages/unread-count', parent.token);

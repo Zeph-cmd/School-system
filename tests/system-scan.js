@@ -4,6 +4,7 @@
 */
 
 const BASE = process.env.BASE_URL || 'http://localhost:3000';
+const credentials = require('./testCredentials');
 
 let passed = 0;
 let failed = 0;
@@ -54,9 +55,6 @@ async function run() {
 
   let adminUserId = null;
   let teacherUserId = null;
-  let teacherLoginEmail = null;
-  let parentLoginEmail = null;
-
   let teacherAssignments = [];
   let selectedClassId = null;
   let selectedSubjectId = null;
@@ -74,7 +72,7 @@ async function run() {
     const r = await api('/api/auth/login', 'POST', {
       username: 'admin',
       role: 'admin',
-      password: 'Admin@2026!',
+      password: credentials.adminPassword,
     });
     ok(r.status === 200, `Expected 200, got ${r.status}`);
     ok(r.data && r.data.token, 'Missing admin token');
@@ -82,45 +80,34 @@ async function run() {
     adminUserId = r.data.user.user_id;
   });
 
-  await step('Discover current teacher/parent emails', async () => {
-    const users = await api('/api/admin/users', 'GET', null, adminToken);
-    ok(users.status === 200, `Expected 200, got ${users.status}`);
-    const teacher = users.data.find((u) => u.username === 'teacher1');
-    const parent = users.data.find((u) => u.username === 'parent1');
-    ok(teacher && teacher.email, 'teacher1 or teacher1 email missing');
-    ok(parent && parent.email, 'parent1 or parent1 email missing');
-    teacherLoginEmail = teacher.email;
-    parentLoginEmail = parent.email;
-  });
-
-  await step('Teacher login works (email only)', async () => {
+  await step('Teacher login works (password)', async () => {
     const r = await api('/api/auth/login', 'POST', {
       username: 'teacher1',
       role: 'teacher',
-      email: teacherLoginEmail,
+      password: credentials.teacherPassword,
     });
     ok(r.status === 200, `Expected 200, got ${r.status}`);
     teacherToken = r.data.token;
     teacherUserId = r.data.user.user_id;
   });
 
-  await step('Parent login works (email only)', async () => {
+  await step('Parent login works (password)', async () => {
     const r = await api('/api/auth/login', 'POST', {
       username: 'parent1',
       role: 'parent',
-      email: parentLoginEmail,
+      password: credentials.parentPassword,
     });
     ok(r.status === 200, `Expected 200, got ${r.status}`);
     parentToken = r.data.token;
   });
 
-  await step('Teacher wrong email login is rejected', async () => {
+  await step('Teacher email-only login is rejected', async () => {
     const r = await api('/api/auth/login', 'POST', {
       username: 'teacher1',
       role: 'teacher',
-      email: 'wrong@school.com',
+      email: 'teacher1@school.com',
     });
-    ok(r.status === 401, `Expected 401, got ${r.status}`);
+    ok(r.status === 400, `Expected 400, got ${r.status}`);
   });
 
   await step('RBAC: teacher cannot access admin dashboard', async () => {

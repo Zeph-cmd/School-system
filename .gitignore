@@ -3,4 +3,5 @@ node_modules/
 schema.csv
 schema.txt
 database/demo_credentials.txt
+database/test-account-credentials-*.txt
 database/backups/

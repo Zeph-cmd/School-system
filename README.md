@@ -79,6 +79,17 @@ ADMIN_CONTACT_EMAIL=admin@school.com
 npm run seed
 ```
 
+`npm run seed` clears existing School-OS data before seeding. Use it only with a disposable database; never run it against the shared or production database.
+
+For an account-only reset that preserves school records, preview first and require the explicit confirmation flag:
+
+```bash
+npm run reset:accounts -- --dry-run
+npm run reset:accounts -- --confirm-all-account-reset
+```
+
+The account reset removes old login roles and registrations, clears Telegram account links and AI usage, preserves academic/operational records, and creates fresh `admin`, `teacher1`, and `parent1` test logins. It reuses existing active teacher/parent profiles and saves the generated passwords to an ignored local file in `database/`. Do not run it unless the account reset is intended.
+
 4. Start server.
 
 ```bash
@@ -92,8 +103,9 @@ The current client gate serves the app to Android Chrome and iPhone/iPad browser
 ## Login and Registration Behavior
 
 - Admin login requires username + password.
-- Teacher/parent login currently requires username + email and does not verify a password. Treat this as a known authentication limitation; the app link or browser restriction is not a substitute for user authentication.
-- Teacher/parent registration is strict: required fields must exactly match admin-maintained records.
+- Admin, teacher, parent, and student login require a password; email is retained on teacher/parent profiles for school record linking and is not a sign-in factor.
+- Teacher/parent registration is strict: required fields must exactly match admin-maintained records. New accounts require a password of at least 12 characters, stored as a bcrypt hash.
+- A parent adding another child to an existing account must enter that account's current password.
 - New teacher/parent registrations are pending until admin approval.
 
 ## PWA Installation
@@ -143,6 +155,9 @@ node tests/system-scan.js
 - The browser/client check is a compatibility gate, not an authentication boundary; User-Agent values can be spoofed.
 - The current browser gate allows Android Chrome and iPhone/iPad User-Agents; ordinary desktop browser User-Agents receive the restricted-access page.
 - The current baseline response headers include MIME-sniffing and framing protections, a referrer policy, and HSTS on HTTPS requests. This is not a complete Content Security Policy.
-- CORS currently uses the Express `cors()` defaults; it is not an origin allowlist.
+- CORS allows same-origin requests by default. Set `CORS_ALLOWED_ORIGINS` to a comma-separated list of exact HTTP(S) origins only when a separate frontend origin is required.
+- API requests are limited to 300 per IP per 15 minutes. Login allows up to five failed attempts per IP per 15 minutes; registration allows 10 requests per hour and recovery endpoints allow five requests per 15 minutes. Rate-limit responses use HTTP 429 and `Retry-After`.
+- Rate limits use in-memory storage and are per server process. Use a shared rate-limit store before scaling to multiple instances.
+- `TRUST_PROXY_HOPS` defaults to `1` for the Render reverse proxy; set it to the actual trusted proxy hop count for other deployments. Do not trust arbitrary forwarded-IP headers.
 
 For detailed technical operations and Render/Supabase deployment instructions, see [DEV_TECHNICAL_GUIDE.md](DEV_TECHNICAL_GUIDE.md).

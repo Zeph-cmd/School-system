@@ -7,16 +7,22 @@
     "start": "node backend/server.js",
     "dev": "node --watch backend/server.js",
     "test": "node tests/quick-test.js",
+    "test:security": "node tests/security-middleware.test.js && node tests/auth-password.test.js",
+    "reset:accounts": "node database/reset_accounts.js",
     "seed": "node database/seed.js",
     "reset": "node database/reset_all_data.js && node database/seed.js"
   },
   "dependencies": {
-    "bcrypt": "^5.1.1",
+    "bcrypt": "^6.0.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.21.0",
+    "express-rate-limit": "^8.7.5",
     "jsonwebtoken": "^9.0.2",
-    "nodemailer": "^8.0.2",
+    "nodemailer": "^10.6.4",
     "pg": "^8.13.0"
+  },
+  "overrides": {
+    "qs": "^6.16.2"
   }
 }

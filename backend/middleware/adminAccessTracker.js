@@ -11,22 +11,6 @@ function normalizeIp(rawIp) {
 }
 
 function getClientIp(req) {
-  const xForwardedFor = req.headers['x-forwarded-for'];
-  if (xForwardedFor) {
-    const first = String(xForwardedFor).split(',')[0];
-    return normalizeIp(first);
-  }
-
-  const cfIp = req.headers['cf-connecting-ip'];
-  if (cfIp) {
-    return normalizeIp(cfIp);
-  }
-
-  const realIp = req.headers['x-real-ip'];
-  if (realIp) {
-    return normalizeIp(realIp);
-  }
-
   return normalizeIp(req.ip || req.socket?.remoteAddress);
 }
 

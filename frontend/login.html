@@ -125,11 +125,7 @@
               <label for="loginUsername">Username</label>
               <input type="text" id="loginUsername" required autocomplete="username">
             </div>
-            <div class="form-group" id="loginEmailGroup" style="display:none;">
-              <label for="loginEmail">Email</label>
-              <input type="email" id="loginEmail" autocomplete="email">
-            </div>
-            <div class="form-group" id="loginPasswordGroup" style="display:none;">
+            <div class="form-group" id="loginPasswordGroup">
               <label for="loginPassword">Password</label>
               <div class="password-field">
                 <input type="password" id="loginPassword" autocomplete="current-password">
@@ -191,6 +187,17 @@
               <label>Phone</label>
               <input type="text" id="regPhone" required>
             </div>
+            <div class="form-group">
+              <label for="regPassword">Password (minimum 12 characters)</label>
+              <input type="password" id="regPassword" required minlength="12" autocomplete="new-password">
+            </div>
+            <div class="form-group">
+              <label for="regPasswordConfirm">Confirm Password</label>
+              <input type="password" id="regPasswordConfirm" required minlength="12" autocomplete="new-password">
+            </div>
+            <p style="font-size:0.85rem; color:var(--text-light); margin-bottom:0.75rem;">
+              Use this password to sign in. Email is kept for school profile linking. If you already have a parent account and are adding another child, enter your current account password.
+            </p>
 
             <div id="teacherFields" class="parent-fields">
               <hr style="margin: 1rem 0; border: none; border-top: 1px solid var(--border);">
@@ -269,8 +276,8 @@
 
   <div class="fp-modal-overlay" id="teacherForgotModal">
     <div class="fp-modal">
-      <h3>Teacher Credential Recovery</h3>
-      <p>Enter your staff details exactly as saved in school records.</p>
+      <h3>Teacher Account Lookup</h3>
+      <p>Enter your staff details exactly as saved in school records. Passwords are not recovered here; contact the school administrator if you need a password reset.</p>
       <form id="teacherForgotForm">
         <div class="form-group">
           <label for="tfFirstName">First Name</label>
@@ -286,7 +293,7 @@
         </div>
         <div class="fp-actions">
           <button type="button" class="btn" onclick="closeTeacherForgotModal()">Cancel</button>
-          <button type="submit" class="btn btn-primary">Find credentials</button>
+          <button type="submit" class="btn btn-primary">Find username</button>
         </div>
       </form>
     </div>
@@ -348,36 +355,26 @@
       selectedLoginRole = el.dataset.role;
       document.getElementById('loginRoleLabel').textContent = selectedLoginRole.charAt(0).toUpperCase() + selectedLoginRole.slice(1);
 
-      const emailGroup = document.getElementById('loginEmailGroup');
       const passwordGroup = document.getElementById('loginPasswordGroup');
       const forgotWrap = document.getElementById('adminForgotWrap');
       const roleForgotWrap = document.getElementById('roleForgotWrap');
       const roleForgotLink = document.getElementById('roleForgotLink');
-      const emailInput = document.getElementById('loginEmail');
       const passwordInput = document.getElementById('loginPassword');
       const togglePasswordButton = document.getElementById('toggleLoginPassword');
+      passwordGroup.style.display = 'block';
+      passwordInput.required = true;
+      togglePasswordButton.style.display = 'block';
       if (selectedLoginRole === 'admin') {
-        passwordGroup.style.display = 'block';
-        emailGroup.style.display = 'none';
         forgotWrap.style.display = 'block';
         roleForgotWrap.style.display = 'none';
-        passwordInput.required = true;
-        emailInput.required = false;
-        emailInput.value = '';
-        togglePasswordButton.style.display = 'block';
       } else {
-        passwordGroup.style.display = 'none';
-        emailGroup.style.display = 'block';
         forgotWrap.style.display = 'none';
         roleForgotWrap.style.display = 'block';
         roleForgotLink.textContent = 'Forgot credentials?';
-        passwordInput.required = false;
-        emailInput.required = true;
-        passwordInput.value = '';
-        passwordInput.type = 'password';
-        togglePasswordButton.textContent = '👁';
-        togglePasswordButton.style.display = 'none';
       }
+      passwordInput.value = '';
+      passwordInput.type = 'password';
+      togglePasswordButton.textContent = '👁';
 
       // move to step 2
       document.getElementById('loginStep1').classList.remove('active');
@@ -427,12 +424,9 @@
       e.preventDefault();
       alertDiv.innerHTML = '';
       const username = document.getElementById('loginUsername').value;
-      const email = document.getElementById('loginEmail').value;
       const password = document.getElementById('loginPassword').value;
 
-      const payload = { username, role: selectedLoginRole };
-      if (selectedLoginRole === 'admin') payload.password = password;
-      else payload.email = email;
+      const payload = { username, role: selectedLoginRole, password };
 
       try {
         const res = await fetch('/api/auth/login', {
@@ -458,6 +452,13 @@
       e.preventDefault();
       alertDiv.innerHTML = '';
 
+      const password = document.getElementById('regPassword').value;
+      const passwordConfirm = document.getElementById('regPasswordConfirm').value;
+      if (password !== passwordConfirm) {
+        alertDiv.innerHTML = '<div class="alert alert-error">Passwords do not match.</div>';
+        return;
+      }
+
       const body = {
         username: document.getElementById('regUsername').value,
         first_name: document.getElementById('regFirstName').value,
@@ -465,6 +466,7 @@
         email: document.getElementById('regEmail').value,
         phone: document.getElementById('regPhone').value,
         role: selectedRegRole,
+        password,
       };
       if (selectedRegRole === 'teacher') {
         body.employee_number = document.getElementById('regEmployeeNumber').value;

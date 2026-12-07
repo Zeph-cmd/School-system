@@ -15,7 +15,7 @@ The current browser client gate allows Android Chrome and iPhone/iPad User-Agent
 | Step | Description |
 |------|-------------|
 | 1. Choose role | On the login page, click **"Create an account"** and select Teacher or Parent |
-| 2. Fill registration form | Enter username, first name, last name, email, and phone; provide the role-specific record-verification details. The current form does not ask teacher/parent users to choose a password. |
+| 2. Fill registration form | Enter username, first name, last name, email, phone, and a password of at least 12 characters; provide the role-specific record-verification details. Email is retained for profile linking, not sign-in. |
 | 3. Exact record matching | Teacher and Parent registration data must exactly match admin-maintained records. |
 | 4. Parent verification | Parents must also provide exact child details (student first name, last name, admission number, guardian name, relationship). |
 | 4. Pending approval | After submitting, the account goes into **pending** status |
@@ -172,7 +172,7 @@ Parents access the **Parent Panel** after logging in. They can only see data rel
 
 - **JWT Authentication** — Protected Admin, Teacher, Parent, and Assistant API route groups verify an HS256 JWT; public login, health, and Telegram webhook endpoints are intentional exceptions
 - **Role-based access control** — Protected panel APIs enforce the user's current role
-- **Password hashing** — Passwords that are stored are hashed with bcrypt (10 salt rounds); Admin login checks a password, but Parent/Teacher login currently checks username and matching email without verifying a password
+- **Password hashing** — Passwords are hashed with bcrypt (10 salt rounds); all supported login roles verify the submitted password
 - **Audit logging** — Every create, update, and delete action is logged with user, timestamp, and data changes
 - **Soft delete** — Records are deactivated rather than permanently removed, with foreign key protection
 - **Class ownership checks** — Teachers can only access students/data in their assigned classes
@@ -188,6 +188,7 @@ Parents access the **Parent Panel** after logging in. They can only see data rel
 ### Security limitations to understand
 
 - The browser/device User-Agent gate is a compatibility restriction only; it can be imitated and does not authenticate users.
-- Parent/Teacher login does not currently verify a password. Do not treat possession of the app URL as proof of account identity.
-- CORS is using the Express default configuration and is not an origin allowlist. Express API rate limiting has not been added.
+- The browser/device User-Agent gate is not authentication; do not treat possession of the app URL as proof of account identity.
+- CORS allows same-origin requests by default; optional cross-origin access requires exact origins in `CORS_ALLOWED_ORIGINS`.
+- API, login, registration, and recovery requests have IP-based rate limits. The in-memory store is per process; use a shared store before running multiple service instances.
 - The current CSP sets only `frame-ancestors`; it does not define a full script/style/image policy.

@@ -6,10 +6,6 @@ const { logAction } = require('../middleware/audit');
 
 const SALT_ROUNDS = 10;
 
-function generateTemporaryPassword(prefix) {
-  return `${prefix}${crypto.randomBytes(4).toString('hex')}!`;
-}
-
 async function ensureSystemSettingsTable() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS system_settings (
@@ -101,6 +97,11 @@ async function register(req, res) {
       return res.status(400).json({ error: `Invalid role: ${role}` });
     }
 
+    const cleanPassword = typeof password === 'string' ? password : '';
+    if (Array.from(cleanPassword).length < 12 || Buffer.byteLength(cleanPassword, 'utf8') > 72) {
+      return res.status(400).json({ error: 'Password must be at least 12 characters and no more than 72 bytes.' });
+    }
+
     const cleanUsername = String(username || '').trim();
     const cleanEmail = (email || '').trim().toLowerCase();
     const cleanPhone = String(phone || '').trim();
@@ -108,7 +109,7 @@ async function register(req, res) {
     const cleanLastName = String(last_name || '').trim();
     const cleanEmployeeNumber = String(employee_number || '').trim();
     const existingUserByUsername = await pool.query(
-      'SELECT user_id, username, email, status FROM users WHERE username = $1',
+      'SELECT user_id, username, email, password_hash, status FROM users WHERE username = $1',
       [cleanUsername]
     );
 
@@ -176,8 +177,6 @@ async function register(req, res) {
       }
     }
 
-    const effectivePassword = String(password || '').trim() || generateTemporaryPassword(role === 'teacher' ? 'Teacher@' : 'Parent@');
-
     if (existingUserByUsername.rows.length > 0) {
       const existing = existingUserByUsername.rows[0];
 
@@ -202,7 +201,11 @@ async function register(req, res) {
           return res.status(409).json({ error: 'This username exists but is not a parent account.' });
         }
 
-        const passwordHash = await bcrypt.hash(effectivePassword, SALT_ROUNDS);
+        const validPassword = await bcrypt.compare(cleanPassword, existing.password_hash);
+        if (!validPassword) {
+          return res.status(401).json({ error: 'Invalid credentials' });
+        }
+
         const reqInsert = await pool.query(
           `INSERT INTO registration_requests
            (username, password_hash, email, phone, role, first_name, last_name, student_first_name, student_last_name, student_admission_number, parent_relationship, status)
@@ -210,7 +213,7 @@ async function register(req, res) {
            RETURNING request_id, status`,
           [
             cleanUsername,
-            passwordHash,
+            existing.password_hash,
             cleanEmail,
             cleanPhone,
             cleanFirstName,
@@ -252,7 +255,7 @@ async function register(req, res) {
       }
     }
 
-    const passwordHash = await bcrypt.hash(effectivePassword, SALT_ROUNDS);
+    const passwordHash = await bcrypt.hash(cleanPassword, SALT_ROUNDS);
 
     const client = await pool.connect();
     let userId;
@@ -325,13 +328,19 @@ async function login(req, res) {
   try {
     await ensureRegistrationRequestsTable();
 
-    const { username, email, password, role } = req.body;
+    const { username, password, role } = req.body;
 
     if (!username) {
       return res.status(400).json({ error: 'Username is required' });
     }
     if (!role) {
       return res.status(400).json({ error: 'Role is required' });
+    }
+    if (!['admin', 'teacher', 'parent', 'student'].includes(role)) {
+      return res.status(400).json({ error: 'Invalid role' });
+    }
+    if (typeof password !== 'string' || password.length === 0) {
+      return res.status(400).json({ error: 'Password is required' });
     }
 
     const userResult = await pool.query(
@@ -366,24 +375,9 @@ async function login(req, res) {
       return res.status(403).json({ error: `Account is not approved (${user.status})` });
     }
 
-    if (role === 'admin') {
-      if (!password) {
-        return res.status(400).json({ error: 'Password is required for admin login' });
-      }
-      const validPassword = await bcrypt.compare(password, user.password_hash);
-      if (!validPassword) {
-        return res.status(401).json({ error: 'Invalid credentials' });
-      }
-    } else {
-      if (!email) {
-        return res.status(400).json({ error: 'Email is required for teacher/parent login' });
-      }
-      if (!user.email) {
-        return res.status(403).json({ error: 'This account has no email set. Contact admin to update your email before login.' });
-      }
-      if (String(user.email).trim().toLowerCase() !== String(email).trim().toLowerCase()) {
-        return res.status(401).json({ error: 'Invalid credentials' });
-      }
+    const validPassword = await bcrypt.compare(password, user.password_hash);
+    if (!validPassword) {
+      return res.status(401).json({ error: 'Invalid credentials' });
     }
 
     // Get user roles
@@ -627,7 +621,7 @@ async function parentForgotPassword(req, res) {
       return res.status(404).json({ error: 'No matching account found. Please visit the school for manual recovery.' });
     }
 
-    const tempPassword = `Parent@${Math.floor(100000 + Math.random() * 900000)}`;
+    const tempPassword = crypto.randomBytes(16).toString('hex');
     const hash = await bcrypt.hash(tempPassword, SALT_ROUNDS);
     await pool.query('UPDATE users SET password_hash = $1 WHERE user_id = $2', [hash, parentAccount.rows[0].user_id]);
 

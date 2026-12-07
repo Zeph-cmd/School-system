@@ -66,7 +66,7 @@ Important logic:
 - Only `users.status = approved` can sign in.
 - `declined`, `suspended`, and `terminated` are blocked at login.
 - Role authorization is enforced on protected API route groups.
-- Admin login requires username and password. Parent/teacher login currently checks username and matching email but does not verify a password. The browser/device gate is not a substitute for authentication.
+- Admin, teacher, and parent login require username and password. Teacher/parent email remains on their profiles for record linking and is not used to sign in. New registrations require a password of at least 12 characters.
 
 ## PWA Installation
 

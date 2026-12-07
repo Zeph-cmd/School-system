@@ -6,6 +6,7 @@
  */
 
 const BASE = 'http://localhost:3000';
+const credentials = require('./testCredentials');
 let passed = 0;
 let failed = 0;
 
@@ -66,7 +67,9 @@ async function run() {
   });
 
   await test('Admin login succeeds', async () => {
-    const { status, data } = await api('/api/auth/login', 'POST', { username: 'admin', role: 'admin', password: 'Admin@2026!' });
+    const { status, data } = await api('/api/auth/login', 'POST', {
+      username: 'admin', role: 'admin', password: credentials.adminPassword,
+    });
     assert(status === 200, `Expected 200, got ${status}`);
     assert(data.token, 'Should return token');
     assert(data.user.roles.includes('admin'), 'Should have admin role');
@@ -74,14 +77,18 @@ async function run() {
   });
 
   await test('Teacher login succeeds', async () => {
-    const { status, data } = await api('/api/auth/login', 'POST', { username: 'teacher1', role: 'teacher', email: 'teacher1@school.com' });
+    const { status, data } = await api('/api/auth/login', 'POST', {
+      username: 'teacher1', role: 'teacher', password: credentials.teacherPassword,
+    });
     assert(status === 200, `Expected 200, got ${status}`);
     assert(data.user.roles.includes('teacher'), 'Should have teacher role');
     teacherToken = data.token;
   });
 
   await test('Parent login succeeds', async () => {
-    const { status, data } = await api('/api/auth/login', 'POST', { username: 'parent1', role: 'parent', email: 'parent1@school.com' });
+    const { status, data } = await api('/api/auth/login', 'POST', {
+      username: 'parent1', role: 'parent', password: credentials.parentPassword,
+    });
     assert(status === 200, `Expected 200, got ${status}`);
     assert(data.user.roles.includes('parent'), 'Should have parent role');
     parentToken = data.token;
