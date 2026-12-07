@@ -54,6 +54,7 @@ The admin has full control of the school system. Accessible from the **Admin Pan
 	- Only address is optional
 	- All other fields are required
 - **View** all parents
+- **Filter** parents by class; only parents with wards actively enrolled in the selected class are shown, and the Children column lists those in-class wards
 - **Delete** a parent
 
 ### Classes

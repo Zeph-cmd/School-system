@@ -186,6 +186,9 @@
         <h1>Parents</h1>
         <div class="btn-group">
           <input type="text" id="parentSearch" placeholder="Search parent name..." oninput="applyParentFilters()" style="padding:0.5rem; border-radius:6px; border:1px solid var(--border); width:220px">
+          <select id="parentClassFilter" aria-label="Filter parents by class" onchange="loadParents()" style="padding:0.5rem; border-radius:6px; border:1px solid var(--border); min-width:180px">
+            <option value="all">All classes</option>
+          </select>
           <button class="btn" onclick="cleanupPartialParents()">Cleanup partial parents</button>
         </div>
         <div class="table-container">
@@ -1160,8 +1163,30 @@
 
     // ── Parents ─────────────────────────────────────
     async function loadParents() {
-      const [data] = await Promise.all([api(`${API}/parents`), loadTelegramAccounts()]);
-      if (!data) return;
+      const [classes] = await Promise.all([api(`${API}/classes`), loadTelegramAccounts()]);
+      if (!Array.isArray(classes)) {
+        showAlert('Failed to load classes for the parent filter.', 'error');
+        return;
+      }
+
+      const classFilter = document.getElementById('parentClassFilter');
+      const selectedClassId = classFilter.value || 'all';
+      classFilter.innerHTML = '<option value="all">All classes</option>' + classes.map(c =>
+        `<option value="${Number(c.class_id)}">${escHtml(c.class_name)}${c.level ? ` (${escHtml(c.level)})` : ''}</option>`
+      ).join('');
+      classFilter.value = selectedClassId === 'all' ||
+        classes.some(c => String(c.class_id) === selectedClassId)
+        ? selectedClassId
+        : 'all';
+
+      const query = classFilter.value === 'all'
+        ? ''
+        : `?class_id=${encodeURIComponent(classFilter.value)}`;
+      const data = await api(`${API}/parents${query}`);
+      if (!Array.isArray(data)) {
+        showAlert(data?.error || 'Failed to load parents.', 'error');
+        return;
+      }
       dataCache.parents = {};
       dataCache.parentsList = data;
       data.forEach(p => dataCache.parents[p.parent_id] = p);

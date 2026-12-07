@@ -1167,16 +1167,39 @@ async function deleteTeacher(req, res) {
 
 // ─── PARENTS ─────────────────────────────────────────────────────
 async function getParents(req, res) {
+  const rawClassId = String(req.query.class_id || '').trim();
+  const classId = rawClassId ? Number(rawClassId) : null;
+  if (classId !== null && (!Number.isSafeInteger(classId) || classId < 1 || classId > 2147483647)) {
+    return res.status(400).json({ error: 'A valid class ID is required' });
+  }
+
   try {
     const result = await pool.query(`
       SELECT p.*,
-        STRING_AGG(DISTINCT s.first_name || ' ' || s.last_name, ', ') AS children_names
+        (
+          SELECT STRING_AGG(DISTINCT s.first_name || ' ' || s.last_name, ', ')
+          FROM parent_student ps
+          JOIN students s ON s.student_id = ps.student_id
+          WHERE ps.parent_id = p.parent_id
+            AND ($1::int IS NULL OR EXISTS (
+              SELECT 1
+              FROM enrollments e
+              WHERE e.student_id = s.student_id
+                AND e.class_id = $1
+                AND e.status = 'active'
+            ))
+        ) AS children_names
       FROM parents p
-      LEFT JOIN parent_student ps ON p.parent_id = ps.parent_id
-      LEFT JOIN students s ON ps.student_id = s.student_id
-      GROUP BY p.parent_id
+      WHERE $1::int IS NULL OR EXISTS (
+        SELECT 1
+        FROM parent_student ps
+        JOIN enrollments e ON e.student_id = ps.student_id
+        WHERE ps.parent_id = p.parent_id
+          AND e.class_id = $1
+          AND e.status = 'active'
+      )
       ORDER BY p.parent_id
-    `);
+    `, [classId]);
     res.json(result.rows);
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch parents' });

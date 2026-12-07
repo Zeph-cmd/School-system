@@ -14,6 +14,7 @@ Important logic:
 - Deleting a parent removes parent profile/links and suspends linked parent login account.
 - Parent/teacher capabilities immediately depend on these status updates.
 - Adding a student no longer auto-creates a parent/guardian profile. Real parents are created in the Parents tab (email required) and linked to students afterwards via Parent-Student Links; one parent can have many linked children.
+- The Parents tab defaults to **All classes** and can filter to parents with at least one ward actively enrolled in a selected class. In filtered results, the Children column shows only the wards actively enrolled in that class.
 - `POST /api/admin/parents/cleanup-partial` (also a button in the Parents tab): merges email-less partial parent profiles into real parents with the same name (moving their student links) and deletes them; partials with no real-name match are kept and flagged `(incomplete)` in the Relationship column for manual completion.
 
 Cross-panel reflection examples:
