@@ -104,6 +104,29 @@
       <!-- Priority Section -->
       <div id="sec-priority" class="section">
         <h1>Priority</h1>
+        <div class="record-card" style="max-width:900px; margin-bottom:1rem;">
+          <div style="font-weight:700; margin-bottom:0.35rem;">Bulk Class Progression</div>
+          <p id="bulkProgressionContext" style="color:var(--text-light); font-size:0.9rem; margin-bottom:0.75rem;">Loading current academic year and term...</p>
+          <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
+            <div class="form-group" style="flex:1; min-width:180px;">
+              <label for="bulkSourceClass">Current Class</label>
+              <select id="bulkSourceClass"><option value="">Choose a class...</option></select>
+            </div>
+            <div id="bulkDestinationGroup" class="form-group" style="flex:1; min-width:180px;">
+              <label for="bulkDestinationClass">Next Academic Year Destination</label>
+              <select id="bulkDestinationClass"><option value="">Choose a destination class...</option></select>
+            </div>
+          </div>
+          <p id="bulkStudentCount" style="font-size:0.9rem; margin:0 0 0.5rem;">Choose a class to load its active students.</p>
+          <div id="bulkStudentList" style="max-height:220px; overflow:auto; border:1px solid var(--border); border-radius:6px; padding:0.5rem; margin-bottom:0.75rem;"></div>
+          <p style="font-size:0.85rem; color:var(--text-light); margin-bottom:0.75rem;">
+            Uncheck students who should not move. Term advancement keeps the same class and only applies to students whose displayed active enrollment matches the current term setting. It is available in Terms 1 and 2; in Term 3, use next-year promotion. Next-year promotion can include active enrollments from any term in the current academic year. These actions do not change global year or term settings.
+          </p>
+          <div class="btn-group">
+            <button type="button" class="btn btn-primary" id="bulkNextTermBtn" onclick="runBulkClassProgression('next_term')" disabled>Advance Selected to Next Term</button>
+            <button type="button" class="btn btn-primary" id="bulkNextYearBtn" onclick="runBulkClassProgression('next_year')" disabled>Promote Selected to Next Year</button>
+          </div>
+        </div>
         <div class="record-card" style="max-width:620px;">
           <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
             <div class="form-group" style="flex:1; min-width:140px;">
@@ -521,6 +544,8 @@
     const dataCache = {};
     let auditLogCache = [];
     let priorityStudents = [];
+    let priorityCurrentYear = '';
+    let priorityCurrentTerm = 'Term 1';
 
     // ── Navigation ──────────────────────────────────
     document.querySelectorAll('.sidebar nav a').forEach(link => {
@@ -944,6 +969,8 @@
       dataCache.classes = Object.fromEntries(classes.map((c) => [c.class_id, c]));
       const currentYear = String(yearSettings?.current_academic_year || '').trim();
       const nextYear = String(yearSettings?.next_academic_year || '').trim();
+      priorityCurrentYear = currentYear;
+      priorityCurrentTerm = yearSettings?.current_term || 'Term 1';
       priorityStudents = students.filter((s) => s.current_class_id && s.current_enrollment_status === 'active');
 
       const classOptions = classes
@@ -967,7 +994,137 @@
       classFilter.innerHTML = '<option value="">All classes</option>' + classOptions;
       classFilter.value = prevClass;
       document.getElementById('priorityTo').innerHTML = classOptions;
+      const activeClassOptions = classes
+        .filter((c) => String(c.status || 'active').toLowerCase() !== 'inactive')
+        .map((c) => `<option value="${c.class_id}">${escHtml(c.class_name)} (${escHtml(c.level)})</option>`)
+        .join('');
+      const sourceSelect = document.getElementById('bulkSourceClass');
+      const previousSource = sourceSelect.value;
+      sourceSelect.innerHTML = '<option value="">Choose a class...</option>' + activeClassOptions;
+      if (classes.some((c) => String(c.class_id) === previousSource)) sourceSelect.value = previousSource;
+      const destinationSelect = document.getElementById('bulkDestinationClass');
+      const previousDestination = destinationSelect.value;
+      destinationSelect.innerHTML = '<option value="">Choose a destination class...</option>' + activeClassOptions;
+      if (classes.some((c) => String(c.class_id) === previousDestination)) destinationSelect.value = previousDestination;
       renderPriorityStudents();
+      renderBulkClassBatch();
+    }
+
+    function getBulkClassStudents() {
+      const sourceClassId = document.getElementById('bulkSourceClass')?.value || '';
+      return priorityStudents.filter((student) =>
+        String(student.current_class_id) === String(sourceClassId)
+        && String(student.current_academic_year || '') === priorityCurrentYear
+      );
+    }
+
+    function getBulkCurrentTermStudents() {
+      return getBulkClassStudents().filter((student) =>
+        String(student.current_term || 'Term 1') === priorityCurrentTerm
+      );
+    }
+
+    function renderBulkClassBatch() {
+      const context = document.getElementById('bulkProgressionContext');
+      const list = document.getElementById('bulkStudentList');
+      const sourceClassId = document.getElementById('bulkSourceClass')?.value || '';
+      const destinationGroup = document.getElementById('bulkDestinationGroup');
+      const students = getBulkClassStudents();
+      if (context) {
+        context.textContent = `Current academic year: ${priorityCurrentYear || '-'}. Next-term rollover uses active ${priorityCurrentTerm} enrollments; next-year promotion includes active enrollments from any term in this year.`;
+      }
+      if (destinationGroup) destinationGroup.style.display = 'block';
+      if (!sourceClassId) {
+        list.innerHTML = '<span style="color:var(--text-light);">Choose a class to load its active students.</span>';
+      } else if (!students.length) {
+        list.innerHTML = '<span style="color:var(--text-light);">No active students are enrolled in this class for the current school period.</span>';
+      } else {
+        list.innerHTML = students.map((student) => `
+          <label style="display:block; padding:0.25rem 0;">
+            <input type="checkbox" value="${student.student_id}" checked onchange="updateBulkProgressionCount()">
+            ${escHtml(`${student.first_name || ''} ${student.last_name || ''}`.trim())} <span style="color:var(--text-light);">(${escHtml(student.current_term || 'Term 1')})</span>
+          </label>
+        `).join('');
+      }
+      updateBulkProgressionCount();
+    }
+
+    function updateBulkProgressionCount() {
+      const count = document.getElementById('bulkStudentCount');
+      const list = document.getElementById('bulkStudentList');
+      const expected = getBulkClassStudents();
+      const selectedIds = list
+        ? [...list.querySelectorAll('input[type="checkbox"]:checked')].map((input) => Number(input.value))
+        : [];
+      const selectedCount = selectedIds.length;
+      const termStudentIds = new Set(getBulkCurrentTermStudents().map((student) => Number(student.student_id)));
+      const termSelectionValid = selectedIds.length > 0 && selectedIds.every((studentId) => termStudentIds.has(studentId));
+      if (count) count.textContent = `${selectedCount} of ${expected.length} active student(s) selected for this academic year`;
+      const noSelection = selectedCount === 0;
+      const termButton = document.getElementById('bulkNextTermBtn');
+      const yearButton = document.getElementById('bulkNextYearBtn');
+      if (termButton) termButton.disabled = !termSelectionValid || priorityCurrentTerm === 'Term 3';
+      if (yearButton) {
+        yearButton.disabled = noSelection || !document.getElementById('bulkDestinationClass')?.value;
+      }
+    }
+
+    async function runBulkClassProgression(action) {
+      const sourceClassId = Number(document.getElementById('bulkSourceClass')?.value);
+      const destinationClassId = Number(document.getElementById('bulkDestinationClass')?.value);
+      const classStudents = getBulkClassStudents();
+      const termStudents = getBulkCurrentTermStudents();
+      const expectedStudentIds = (action === 'next_term' ? termStudents : classStudents)
+        .map((student) => Number(student.student_id));
+      const studentIds = [...document.querySelectorAll('#bulkStudentList input[type="checkbox"]:checked')]
+        .map((input) => Number(input.value));
+      if (!sourceClassId || !expectedStudentIds.length || !studentIds.length) {
+        showAlert('Choose a class and at least one student.', 'error');
+        return;
+      }
+      if (action === 'next_year' && !destinationClassId) {
+        showAlert('Choose the destination class for next year.', 'error');
+        return;
+      }
+      if (action === 'next_term' && priorityCurrentTerm === 'Term 3') {
+        showAlert('Term 3 is the final term. Use next-year promotion instead.', 'error');
+        return;
+      }
+      if (action === 'next_term' && studentIds.some((studentId) => !expectedStudentIds.includes(studentId))) {
+        showAlert(`Next-term rollover only applies to students whose active enrollment is ${priorityCurrentTerm}. Uncheck students enrolled in another term.`, 'error');
+        return;
+      }
+
+      const sourceClass = dataCache.classes?.[sourceClassId];
+      const destinationClass = action === 'next_year' ? dataCache.classes?.[destinationClassId] : sourceClass;
+      const targetYear = action === 'next_year' ? (String(priorityCurrentYear).replace(/^(\d{4})\/(\d{4})$/, (_, start, end) => `${Number(start) + 1}/${Number(end) + 1}`)) : priorityCurrentYear;
+      const targetTerm = action === 'next_year'
+        ? 'Term 1'
+        : `Term ${Number(priorityCurrentTerm.replace('Term ', '')) + 1}`;
+      const excludedCount = expectedStudentIds.length - studentIds.length;
+      const message = action === 'next_term'
+        ? `Advance ${studentIds.length} of ${expectedStudentIds.length} students in ${sourceClass?.class_name || 'this class'} to ${targetTerm}, ${priorityCurrentYear}? ${excludedCount} unchecked student(s) will remain unchanged. The school's Current Term setting will not change.`
+        : `Promote ${studentIds.length} of ${expectedStudentIds.length} students from ${sourceClass?.class_name || 'this class'} to ${destinationClass?.class_name || 'the selected class'} for ${targetYear} Term 1? ${excludedCount} unchecked student(s) will remain unchanged. Global academic-year and term settings will not change.`;
+      const { confirmed } = await openActionDialog({
+        title: action === 'next_term' ? 'Confirm next-term rollover' : 'Confirm next-year class promotion',
+        message,
+        okLabel: action === 'next_term' ? 'Advance' : 'Promote',
+      });
+      if (!confirmed) return;
+
+      const result = await api(`${API}/students/bulk-reclassify`, 'POST', {
+        action,
+        source_class_id: sourceClassId,
+        destination_class_id: action === 'next_year' ? destinationClassId : sourceClassId,
+        student_ids: studentIds,
+        expected_student_ids: expectedStudentIds,
+      });
+      if (result && !result.error) {
+        showAlert(result.message || 'Class progression completed');
+        await Promise.all([loadStudents(), loadPriority()]);
+      } else if (result?.error) {
+        showAlert(result.error, 'error');
+      }
     }
 
     function priorityStudentLabel(s) {
@@ -2533,6 +2690,8 @@
     document.getElementById('priorityStudent')?.addEventListener('change', updatePriorityFields);
     document.getElementById('priorityDecision')?.addEventListener('change', updatePriorityFields);
     document.getElementById('prioritySaveBtn')?.addEventListener('click', savePriorityDecision);
+    document.getElementById('bulkSourceClass')?.addEventListener('change', renderBulkClassBatch);
+    document.getElementById('bulkDestinationClass')?.addEventListener('change', updateBulkProgressionCount);
     loadDashboard();
     loadNotifBadge();
 

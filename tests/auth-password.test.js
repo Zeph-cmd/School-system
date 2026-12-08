@@ -51,7 +51,7 @@ require.cache[poolPath] = {
   },
 };
 
-const { login, register } = require('../backend/controllers/authController');
+const { adminForgotPassword, login, register } = require('../backend/controllers/authController');
 
 function createResponse() {
   return {
@@ -120,9 +120,22 @@ async function testRegistrationRequiresAndHashesPassword() {
   registrationTest = false;
 }
 
+async function testAdminPasswordResetRequiresTwelveCharacters() {
+  let res = createResponse();
+  calls.length = 0;
+  await adminForgotPassword({ body: { email: 'admin@example.test', new_password: 'short!' } }, res);
+  assert.strictEqual(res.statusCode, 400);
+  assert.strictEqual(calls.length, 0);
+
+  res = createResponse();
+  await adminForgotPassword({ body: { email: 'admin@example.test', new_password: 'Abcdefgh12!x' } }, res);
+  assert.strictEqual(res.statusCode, 403);
+}
+
 async function run() {
   await testPasswordLogin();
   await testRegistrationRequiresAndHashesPassword();
+  await testAdminPasswordResetRequiresTwelveCharacters();
   console.log('Auth password tests passed.');
 }
 

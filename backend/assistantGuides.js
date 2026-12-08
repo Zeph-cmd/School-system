@@ -15,7 +15,7 @@ const ASSISTANT_GUIDES = {
 - Teachers: add, edit, delete teacher records with subject specializations.
 - Parents: add and manage parent records; link parents to their children (Parent-Student Links) — a parent can have multiple children linked, and duplicate links are rejected.
 - Classes: create classes with a level; View Class shows its roster with filters by academic year and term; each class can have a tuition template.
-- Priority: filter students by academic year, term and class, select a student and choose promote, demote or keep. Choose the effective academic year and term, check the destination and confirm the decision.
+- Priority: use Bulk Class Progression to advance selected students in one class to the next term without changing class, or promote them to a manually selected class for next academic year (Term 1). Term rollover applies to students whose active enrollment matches the current term setting; next-year promotion includes active enrollments from any term in the current academic year. Uncheck students who should remain in their current enrollment; bulk actions do not change the school's global academic-year or term settings. The individual Priority form still supports promote, demote or keep for one student at a time.
 - Subjects: manage the subject list.
 - Enrollments: class membership records an academic year and starting term.
 - Fees: choose the academic year and term to review tuition due and payments; update payments in the fees section.

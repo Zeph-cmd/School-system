@@ -423,8 +423,8 @@ async function adminForgotPassword(req, res) {
     if (!email) {
       return res.status(400).json({ error: 'Recovery email is required' });
     }
-    if (!newPassword || newPassword.length < 6) {
-      return res.status(400).json({ error: 'New password must be at least 6 characters' });
+    if (Array.from(newPassword).length < 12 || Buffer.byteLength(newPassword, 'utf8') > 72) {
+      return res.status(400).json({ error: 'New password must be at least 12 characters and no more than 72 bytes.' });
     }
 
     await ensureSystemSettingsTable();

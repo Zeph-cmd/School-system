@@ -7,6 +7,7 @@
     "start": "node backend/server.js",
     "dev": "node --watch backend/server.js",
     "test": "node tests/quick-test.js",
+    "test:admin": "node tests/admin-bulk-reclassify.test.js",
     "test:security": "node tests/security-middleware.test.js && node tests/auth-password.test.js",
     "reset:accounts": "node database/reset_accounts.js",
     "seed": "node database/seed.js",

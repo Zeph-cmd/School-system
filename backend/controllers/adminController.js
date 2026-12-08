@@ -127,40 +127,45 @@ async function applyClassTuitionToEnrollment(enrollmentId, classId, academicYear
   return templates.rows.length;
 }
 
+async function moveEnrollmentWithClient(client, studentId, current, targetClassId, academicYear, term) {
+  await client.query('SELECT student_id FROM students WHERE student_id = $1 FOR UPDATE', [studentId]);
+  const active = await client.query(
+    `SELECT enrollment_id FROM enrollments WHERE student_id = $1 AND status = 'active' FOR UPDATE`,
+    [studentId]
+  );
+  if (active.rows.length > 1 || (active.rows.length && Number(active.rows[0].enrollment_id) !== Number(current?.enrollment_id))) {
+    throw new Error('Student enrollment changed; reload and try again');
+  }
+  if (current && current.status === 'active' && !active.rows.length) {
+    throw new Error('Student enrollment changed; reload and try again');
+  }
+  if (active.rows.length) {
+    await client.query("UPDATE enrollments SET status = 'completed' WHERE enrollment_id = $1", [active.rows[0].enrollment_id]);
+  }
+  const result = await client.query(
+    `INSERT INTO enrollments (student_id, class_id, academic_year, term, status)
+     VALUES ($1,$2,$3,$4,'active') RETURNING *`,
+    [studentId, targetClassId, academicYear, term]
+  );
+  if (current && current.academic_year === academicYear) {
+    await client.query(
+      `UPDATE fees SET enrollment_id = $1
+       WHERE enrollment_id = $2 AND fee_type = 'tuition' AND COALESCE(term, 'Term 1') >= $3`,
+      [result.rows[0].enrollment_id, current.enrollment_id, term]
+    );
+  }
+  await applyClassTuitionToEnrollment(result.rows[0].enrollment_id, targetClassId, academicYear, client);
+  return result.rows[0];
+}
+
 async function moveEnrollment(studentId, current, targetClassId, academicYear, term) {
   await ensureClassTuitionStructures();
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query('SELECT student_id FROM students WHERE student_id = $1 FOR UPDATE', [studentId]);
-    const active = await client.query(
-      `SELECT enrollment_id FROM enrollments WHERE student_id = $1 AND status = 'active' FOR UPDATE`,
-      [studentId]
-    );
-    if (active.rows.length > 1 || (active.rows.length && Number(active.rows[0].enrollment_id) !== Number(current?.enrollment_id))) {
-      throw new Error('Student enrollment changed; reload and try again');
-    }
-    if (current && current.status === 'active' && !active.rows.length) {
-      throw new Error('Student enrollment changed; reload and try again');
-    }
-    if (active.rows.length) {
-      await client.query("UPDATE enrollments SET status = 'completed' WHERE enrollment_id = $1", [active.rows[0].enrollment_id]);
-    }
-    const result = await client.query(
-      `INSERT INTO enrollments (student_id, class_id, academic_year, term, status)
-       VALUES ($1,$2,$3,$4,'active') RETURNING *`,
-      [studentId, targetClassId, academicYear, term]
-    );
-    if (current && current.academic_year === academicYear) {
-      await client.query(
-        `UPDATE fees SET enrollment_id = $1
-         WHERE enrollment_id = $2 AND fee_type = 'tuition' AND COALESCE(term, 'Term 1') >= $3`,
-        [result.rows[0].enrollment_id, current.enrollment_id, term]
-      );
-    }
-    await applyClassTuitionToEnrollment(result.rows[0].enrollment_id, targetClassId, academicYear, client);
+    const enrollment = await moveEnrollmentWithClient(client, studentId, current, targetClassId, academicYear, term);
     await client.query('COMMIT');
-    return result.rows[0];
+    return enrollment;
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
@@ -1084,6 +1089,200 @@ async function reclassifyStudent(req, res) {
     });
   } catch (err) {
     res.status(500).json({ error: 'Failed to reclassify student' });
+  }
+}
+
+async function bulkReclassifyClass(req, res) {
+  const action = String(req.body.action || '').trim().toLowerCase();
+  const sourceClassId = Number(req.body.source_class_id);
+  const requestedDestinationId = Number(req.body.destination_class_id);
+  const rawStudentIds = req.body.student_ids;
+  const rawExpectedStudentIds = req.body.expected_student_ids;
+
+  if (!['next_term', 'next_year'].includes(action)) {
+    return res.status(400).json({ error: 'action must be next_term or next_year' });
+  }
+  if (!Number.isInteger(sourceClassId) || sourceClassId < 1) {
+    return res.status(400).json({ error: 'A valid source class is required' });
+  }
+  if (action === 'next_year' && (!Number.isInteger(requestedDestinationId) || requestedDestinationId < 1)) {
+    return res.status(400).json({ error: 'A valid destination class is required for next-year promotion' });
+  }
+  if (!Array.isArray(rawStudentIds) || !Array.isArray(rawExpectedStudentIds) || !rawExpectedStudentIds.length) {
+    return res.status(400).json({ error: 'Select at least one currently enrolled student' });
+  }
+
+  const studentIds = rawStudentIds.map(Number);
+  const expectedStudentIds = rawExpectedStudentIds.map(Number);
+  const uniqueStudentIds = new Set(studentIds);
+  const uniqueExpectedStudentIds = new Set(expectedStudentIds);
+  if (
+    !studentIds.length
+    || studentIds.some((id) => !Number.isInteger(id) || id < 1)
+    || expectedStudentIds.some((id) => !Number.isInteger(id) || id < 1)
+    || uniqueStudentIds.size !== studentIds.length
+    || uniqueExpectedStudentIds.size !== expectedStudentIds.length
+    || studentIds.some((id) => !uniqueExpectedStudentIds.has(id))
+  ) {
+    return res.status(400).json({ error: 'The selected student list is invalid' });
+  }
+
+  try {
+    const currentYear = await getCurrentAcademicYearSetting();
+    const currentTerm = await getCurrentTermSetting();
+    let targetYear = currentYear;
+    let targetTerm = currentTerm;
+    let destinationClassId = sourceClassId;
+
+    if (action === 'next_term') {
+      const currentTermIndex = ALLOWED_TERMS.indexOf(currentTerm);
+      if (currentTermIndex === ALLOWED_TERMS.length - 1) {
+        return res.status(400).json({ error: 'Term 3 is the final term. Use next-year promotion instead.' });
+      }
+      targetTerm = ALLOWED_TERMS[currentTermIndex + 1];
+    } else {
+      targetYear = nextAcademicYear(currentYear);
+      targetTerm = 'Term 1';
+      destinationClassId = requestedDestinationId;
+    }
+
+    await ensureClassTuitionStructures();
+    const client = await pool.connect();
+    let sourceClass;
+    let destinationClass;
+    let moved = [];
+    try {
+      await client.query('BEGIN');
+      const classIds = [...new Set([sourceClassId, destinationClassId])];
+      const classResult = await client.query(
+        `SELECT class_id, class_name, COALESCE(status, 'active') AS status
+         FROM classes
+         WHERE class_id = ANY($1::int[])`,
+        [classIds]
+      );
+      sourceClass = classResult.rows.find((row) => Number(row.class_id) === sourceClassId);
+      destinationClass = classResult.rows.find((row) => Number(row.class_id) === destinationClassId);
+      if (!sourceClass || !destinationClass) {
+        const error = new Error('The selected source or destination class was not found');
+        error.statusCode = 404;
+        throw error;
+      }
+      if (
+        String(sourceClass.status || 'active').toLowerCase() === 'inactive'
+        || String(destinationClass.status || 'active').toLowerCase() === 'inactive'
+      ) {
+        const error = new Error('Source and destination classes must be active');
+        error.statusCode = 400;
+        throw error;
+      }
+
+      const sourceTermClause = action === 'next_term'
+        ? "AND COALESCE(e.term, 'Term 1') = $3"
+        : '';
+      const rosterParams = action === 'next_term'
+        ? [sourceClassId, currentYear, currentTerm]
+        : [sourceClassId, currentYear];
+      const rosterResult = await client.query(
+        `SELECT e.enrollment_id, e.student_id, e.class_id, e.academic_year, e.term, e.status
+         FROM enrollments e
+         JOIN students s ON s.student_id = e.student_id
+         WHERE e.class_id = $1 AND e.academic_year = $2
+           ${sourceTermClause} AND e.status = 'active'
+         ORDER BY e.student_id
+         FOR UPDATE OF s`,
+        rosterParams
+      );
+      const currentStudentIds = rosterResult.rows.map((row) => Number(row.student_id));
+      const currentStudentSet = new Set(currentStudentIds);
+      if (
+        currentStudentSet.size !== uniqueExpectedStudentIds.size
+        || currentStudentIds.some((id) => !uniqueExpectedStudentIds.has(id))
+      ) {
+        const error = new Error('The class roster changed. Reload the page and review the students again.');
+        error.statusCode = 409;
+        throw error;
+      }
+      if (studentIds.some((id) => !currentStudentSet.has(id))) {
+        const error = new Error('One or more selected students are no longer in this class');
+        error.statusCode = 409;
+        throw error;
+      }
+
+      const enrollmentsByStudent = new Map(
+        rosterResult.rows.map((enrollment) => [Number(enrollment.student_id), enrollment])
+      );
+      for (const studentId of studentIds) {
+        moved.push(await moveEnrollmentWithClient(
+          client,
+          studentId,
+          enrollmentsByStudent.get(studentId),
+          destinationClassId,
+          targetYear,
+          targetTerm
+        ));
+      }
+      const remainingResult = await client.query(
+        `SELECT student_id
+         FROM enrollments
+         WHERE class_id = $1 AND academic_year = $2
+           ${action === 'next_term' ? "AND COALESCE(term, 'Term 1') = $3" : ''} AND status = 'active'
+         ORDER BY student_id`,
+        rosterParams
+      );
+      const expectedRemainingIds = expectedStudentIds
+        .filter((id) => !uniqueStudentIds.has(id))
+        .sort((a, b) => a - b);
+      const remainingIds = remainingResult.rows.map((row) => Number(row.student_id));
+      if (
+        remainingIds.length !== expectedRemainingIds.length
+        || remainingIds.some((id, index) => id !== expectedRemainingIds[index])
+      ) {
+        const error = new Error('The class roster changed during processing. Reload the page and try again.');
+        error.statusCode = 409;
+        throw error;
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      if (err.statusCode) {
+        return res.status(err.statusCode).json({ error: err.message });
+      }
+      if (err.message === 'Student enrollment changed; reload and try again') {
+        return res.status(409).json({ error: err.message });
+      }
+      console.error('Bulk class progression failed:', err);
+      return res.status(500).json({ error: 'Failed to process the class progression. No enrollments were changed.' });
+    } finally {
+      client.release();
+    }
+
+    const excludedCount = expectedStudentIds.length - moved.length;
+    await req.audit('CREATE', 'enrollments', null, null, {
+      bulk_action: action,
+      source_class_id: sourceClassId,
+      source_class_name: sourceClass.class_name,
+      destination_class_id: destinationClassId,
+      destination_class_name: destinationClass.class_name,
+      academic_year: targetYear,
+      term: targetTerm,
+      student_count: moved.length,
+      excluded_count: excludedCount,
+      student_ids: moved.map((enrollment) => Number(enrollment.student_id)),
+    });
+
+    return res.status(201).json({
+      message: action === 'next_term'
+        ? `${moved.length} student(s) advanced to ${targetTerm} in ${sourceClass.class_name}`
+        : `${moved.length} student(s) promoted to ${destinationClass.class_name} for ${targetYear}`,
+      student_count: moved.length,
+      excluded_count: excludedCount,
+      academic_year: targetYear,
+      term: targetTerm,
+      destination_class: destinationClass.class_name,
+    });
+  } catch (err) {
+    console.error('Bulk class progression setup failed:', err);
+    return res.status(500).json({ error: 'Failed to prepare the class progression' });
   }
 }
 
@@ -3346,7 +3545,7 @@ module.exports = {
   getDashboard, getGradeEditStatus, setGradeEditStatus, getAdminRecoveryEmail, setAdminRecoveryEmail,
   getAcademicYearSettings, setAcademicYearSettings,
   getCurrentTermSettings, setCurrentTermSettings,
-  getStudents, createStudent, updateStudent, deleteStudent, promoteStudent, reclassifyStudent,
+  getStudents, createStudent, updateStudent, deleteStudent, promoteStudent, reclassifyStudent, bulkReclassifyClass,
   getTeachers, createTeacher, updateTeacher, deleteTeacher,
   getParents, createParent, updateParent, deleteParent, cleanupPartialParents,
   getClasses, createClass, updateClass, deleteClass, lookupStudentClass,

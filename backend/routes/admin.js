@@ -29,6 +29,7 @@ router.get('/students', admin.getStudents);
 router.post('/students', admin.createStudent);
 router.put('/students/:id', admin.updateStudent);
 router.delete('/students/:id', admin.deleteStudent);
+router.post('/students/bulk-reclassify', admin.bulkReclassifyClass);
 router.post('/students/:id/promote', admin.promoteStudent);
 router.post('/students/:id/reclassify', admin.reclassifyStudent);
 router.put('/students/:id/tuition', admin.updateStudentTuition);

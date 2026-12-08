@@ -188,7 +188,7 @@
               <input type="text" id="regPhone" required>
             </div>
             <div class="form-group">
-              <label for="regPassword">Password (minimum 12 characters)</label>
+              <label for="regPassword">Password (12 or more characters)</label>
               <input type="password" id="regPassword" required minlength="12" autocomplete="new-password">
             </div>
             <div class="form-group">
@@ -196,7 +196,7 @@
               <input type="password" id="regPasswordConfirm" required minlength="12" autocomplete="new-password">
             </div>
             <p style="font-size:0.85rem; color:var(--text-light); margin-bottom:0.75rem;">
-              Use this password to sign in. Email is kept for school profile linking. If you already have a parent account and are adding another child, enter your current account password.
+              Passwords need at least 12 characters; a mix of uppercase, lowercase, numbers, or symbols is not required. Use this password to sign in. Email is kept for school profile linking. If you already have a parent account and are adding another child, enter your current account password.
             </p>
 
             <div id="teacherFields" class="parent-fields">
@@ -502,7 +502,7 @@
       if (selectedLoginRole !== 'admin') return;
       const email = prompt('Enter admin recovery email:');
       if (email === null) return;
-      const newPassword = prompt('Enter new admin password (min 6 chars):');
+      const newPassword = prompt('Enter new admin password (at least 12 characters):');
       if (newPassword === null) return;
       try {
         const res = await fetch('/api/auth/admin/forgot-password', {
