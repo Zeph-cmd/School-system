@@ -46,6 +46,7 @@
       <div class="role-badge">Parent Portal</div>
       <nav>
         <a href="#" data-section="children" class="active">&#128118; <span>My Children</span></a>
+        <a href="#" data-section="attendance">&#128203; <span>Attendance</span></a>
         <a href="#" data-section="grades">&#128200; <span>Grades</span></a>
         <a href="#" data-section="fees">&#128176; <span>Fees</span></a>
         <a href="#" data-section="homework">&#128218; <span>Homework</span></a>
@@ -124,6 +125,33 @@
           <table><thead><tr>
             <th>Adm No</th><th>Name</th><th>Gender</th><th>DOB</th><th>Current Class</th><th>Current Year</th><th>Relationship</th><th>Status</th>
           </tr></thead><tbody id="childrenTable"></tbody></table>
+        </div>
+      </div>
+
+      <div id="sec-attendance" class="section">
+        <h1>Attendance</h1>
+        <div class="form-row" style="max-width:900px;">
+          <div class="form-group">
+            <label for="attendanceChildSelect">Child</label>
+            <select id="attendanceChildSelect" onchange="loadChildAttendance()"><option value="">Choose...</option></select>
+          </div>
+          <div class="form-group">
+            <label for="attendanceYearSelect">Academic Year</label>
+            <select id="attendanceYearSelect" onchange="loadChildAttendance()"></select>
+          </div>
+          <div class="form-group">
+            <label for="attendanceTermSelect">Term</label>
+            <select id="attendanceTermSelect" onchange="loadChildAttendance()">
+              <option value="">All Terms</option>
+              <option>Term 1</option><option>Term 2</option><option>Term 3</option>
+            </select>
+          </div>
+        </div>
+        <p style="color:var(--text-light); font-size:0.9rem; margin-bottom:0.75rem;">Only attendance saved by the class teacher is shown.</p>
+        <div class="table-container">
+          <table><thead><tr>
+            <th>Date</th><th>Class</th><th>Academic Year</th><th>Term</th><th>Status</th>
+          </tr></thead><tbody id="childAttendanceTable"></tbody></table>
         </div>
       </div>
 
@@ -343,6 +371,7 @@
         document.querySelectorAll('.sidebar nav a').forEach(a => a.classList.remove('active'));
         document.getElementById(`sec-${section}`).classList.add('active');
         link.classList.add('active');
+        if (section === 'attendance') loadChildAttendance();
         if (section === 'messages') loadParentMessages();
         if (section === 'contact') loadTeacherContacts();
       });
@@ -374,7 +403,7 @@
       });
       const sorted = Array.from(years).sort().reverse();
       const options = sorted.map((y) => `<option value="${y}" ${y === current ? 'selected' : ''}>${y}</option>`).join('');
-      ['gradeYearSelect', 'feeYearSelect', 'hwYearSelect'].forEach((id) => {
+      ['gradeYearSelect', 'feeYearSelect', 'hwYearSelect', 'attendanceYearSelect'].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.innerHTML = options;
       });
@@ -554,7 +583,7 @@
 
       // Populate all child select dropdowns
       const opts = myChildren.map(c => `<option value="${c.student_id}">${c.first_name} ${c.last_name}</option>`).join('');
-      ['gradeChildSelect', 'feeChildSelect', 'hwChildSelect'].forEach(id => {
+      ['gradeChildSelect', 'feeChildSelect', 'hwChildSelect', 'attendanceChildSelect'].forEach(id => {
         document.getElementById(id).innerHTML = '<option value="">Choose...</option>' + opts;
       });
       await buildAcademicYearSelects(myChildren);
@@ -606,6 +635,40 @@
         <td>${g.subject_name}</td><td>${g.term}</td>
         <td>${g.marks || '-'}</td><td>${g.grade_letter || '-'}</td><td>${g.remarks || '-'}</td>
       </tr>`).join('') || '<tr><td colspan="5">No grades yet.</td></tr>';
+    }
+
+    async function loadChildAttendance() {
+      const studentId = document.getElementById('attendanceChildSelect')?.value || '';
+      const year = document.getElementById('attendanceYearSelect')?.value || '';
+      const term = document.getElementById('attendanceTermSelect')?.value || '';
+      const table = document.getElementById('childAttendanceTable');
+      if (!studentId) {
+        table.innerHTML = '<tr><td colspan="5">Choose a child to view saved attendance.</td></tr>';
+        return;
+      }
+      const params = new URLSearchParams({ student_id: studentId });
+      if (year) params.set('academic_year', year);
+      if (term) params.set('term', term);
+      const rows = await api(`${API}/attendance?${params.toString()}`);
+      if (!Array.isArray(rows)) {
+        table.innerHTML = `<tr><td colspan="5">${escHtml(rows?.error || 'Unable to load attendance.')}</td></tr>`;
+        return;
+      }
+      table.innerHTML = rows.map((row) => {
+        const attendanceStatus = String(row.status || '').toLowerCase();
+        const attendanceStatusLabel = ['present', 'absent', 'late', 'excused'].includes(attendanceStatus)
+          ? attendanceStatus
+          : 'recorded';
+        return `
+          <tr>
+            <td>${escHtml(String(row.date_attended || '').slice(0, 10))}</td>
+            <td>${escHtml(row.class_name || '-')}</td>
+            <td>${escHtml(row.academic_year || '-')}</td>
+            <td>${escHtml(row.term || '-')}</td>
+            <td>${statusBadge(attendanceStatusLabel)}</td>
+          </tr>
+        `;
+      }).join('') || '<tr><td colspan="5">No saved attendance for these filters.</td></tr>';
     }
 
     async function loadFees() {

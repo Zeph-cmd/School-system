@@ -265,7 +265,12 @@ async function getChildGrades(req, res) {
 async function getChildAttendance(req, res) {
   try {
     const { student_id } = req.query;
-    const academicYear = parseAcademicYearRange(req.query.academic_year);
+    const rawAcademicYear = String(req.query.academic_year || '').trim();
+    const academicYear = parseAcademicYearRange(rawAcademicYear);
+    const term = normalizeTerm(req.query.term);
+    if ((rawAcademicYear && !academicYear) || (req.query.term && !term)) {
+      return res.status(400).json({ error: 'Invalid academic_year or term filter' });
+    }
     if (!student_id) {
       return res.status(400).json({ error: 'student_id required' });
     }
@@ -284,14 +289,24 @@ async function getChildAttendance(req, res) {
     }
 
     const result = await pool.query(`
-      SELECT a.*, c.class_name
-      FROM attendance a
-      JOIN enrollments e ON a.enrollment_id = e.enrollment_id
-      JOIN classes c ON e.class_id = c.class_id
-      WHERE e.student_id = $1
-        AND ($2::text IS NULL OR e.academic_year = $2)
-      ORDER BY a.date_attended DESC
-    `, [student_id, academicYear]);
+      SELECT * FROM (
+        SELECT DISTINCT ON (e.enrollment_id, a.date_attended)
+          a.*, c.class_name, e.academic_year, e.term
+        FROM attendance a
+        JOIN enrollments e ON a.enrollment_id = e.enrollment_id
+        JOIN classes c ON e.class_id = c.class_id
+        JOIN attendance_sessions ats ON ats.class_id = e.class_id
+          AND ats.date_attended = a.date_attended
+          AND ats.academic_year = e.academic_year
+          AND ats.term = COALESCE(e.term, 'Term 1')
+          AND ats.status = 'saved'
+        WHERE e.student_id = $1
+          AND ($2::text IS NULL OR e.academic_year = $2)
+          AND ($3::text IS NULL OR COALESCE(e.term, 'Term 1') = $3)
+        ORDER BY e.enrollment_id, a.date_attended, a.attendance_id DESC
+      ) saved_attendance
+      ORDER BY date_attended DESC
+    `, [student_id, academicYear, term]);
     res.json(result.rows);
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch attendance' });

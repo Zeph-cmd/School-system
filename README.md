@@ -127,6 +127,16 @@ To enable alerts:
 
 Telegram alert delivery failures are logged and do not change the result of the school-system operation. No SQL changes are needed for PWA installation or HTTP security headers.
 
+## Class Teachers and Attendance
+
+Before using daily attendance on an existing database, apply `database/migrations/20261210_class_attendance.sql` once. It creates the class-teacher assignment and attendance-session tables and creates saved session headers for existing attendance without deleting attendance rows.
+
+- Admins assign one main class teacher and an optional assistant per class, academic year, and term under **Class Assignment**. A teacher can be assigned to only one class for that academic-year/term; the class code is shown when assigning.
+- Only the assigned main/assistant teachers get the Attendance tab and attendance API access for that class/year/term.
+- Teachers can record a class once per weekday, for today or a past weekday, by marking every student **Present** or **Absent** and saving the whole roster. Weekends and future dates are rejected. There is no holiday calendar; the school skips attendance on holidays.
+- The first teacher to save owns editing. The other assigned teacher can view the saved session and must explicitly take over before editing. A successful save publishes the session to parents; changing a mark notifies linked Telegram guardians after save.
+- Parents can filter their child's saved attendance by academic year and term. Admins can filter attendance by class, academic year, and term in a read-only view.
+
 ## Testing
 
 Quick suite:

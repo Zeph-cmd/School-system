@@ -23,6 +23,7 @@
       <nav>
         <a href="#" data-section="assignments" class="active">&#128221; <span>My Classes</span></a>
         <a href="#" data-section="students">&#127891; <span>Students</span></a>
+        <a href="#" data-section="attendance" id="teacherAttendanceNav" style="display:none;">&#128203; <span>Attendance</span></a>
         <a href="#" data-section="grades">&#128200; <span>Grades</span></a>
         <a href="#" data-section="homework">&#128218; <span>Homework</span></a>
         <a href="#" data-section="messages">&#128172; <span>Messages</span> <span class="notif-badge" id="teacherMessageBadge" style="display:none; background:#f59e0b; color:#fff;"></span></a>
@@ -63,6 +64,43 @@
           <table><thead><tr>
             <th>Name</th><th>Gender</th><th>Parent Contact(s)</th><th>Status</th>
           </tr></thead><tbody id="studentsTable"></tbody></table>
+        </div>
+      </div>
+
+      <div id="sec-attendance" class="section">
+        <h1>Class Attendance</h1>
+        <div class="record-card" style="max-width:760px; margin-bottom:1rem;">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="attendanceYearSelect">Academic Year</label>
+              <select id="attendanceYearSelect"></select>
+            </div>
+            <div class="form-group">
+              <label for="attendanceTermSelect">Term</label>
+              <select id="attendanceTermSelect">
+                <option>Term 1</option><option>Term 2</option><option>Term 3</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="attendanceClassSelect">Assigned Class</label>
+              <select id="attendanceClassSelect"><option value="">Choose a class...</option></select>
+            </div>
+            <div class="form-group">
+              <label for="attendanceDate">Attendance Date (Mon-Fri)</label>
+              <input id="attendanceDate" type="date">
+            </div>
+          </div>
+          <p id="attendanceEditorNotice" style="color:var(--text-light); font-size:0.9rem; margin-bottom:0.75rem;">Mark every enrolled student Present or Absent, then save. Parents can view attendance only after it is saved.</p>
+          <div id="attendanceTakeoverWrap" style="display:none; margin-bottom:0.75rem;">
+            <div id="attendanceTakeoverNotice" class="alert" style="margin-bottom:0.5rem;"></div>
+            <button type="button" class="btn" onclick="takeOverAttendance()">Take Over Editing</button>
+          </div>
+          <div class="table-container">
+            <table><thead><tr><th>Admission No.</th><th>Student</th><th>Attendance</th></tr></thead>
+              <tbody id="teacherAttendanceTable"><tr><td colspan="3">Choose an assigned class and date.</td></tr></tbody>
+            </table>
+          </div>
+          <button type="button" class="btn btn-primary" id="saveAttendanceSessionBtn" onclick="saveAttendanceSession()" disabled>Save Attendance</button>
         </div>
       </div>
 
@@ -286,6 +324,7 @@
         document.querySelectorAll('.sidebar nav a').forEach(a => a.classList.remove('active'));
         document.getElementById(`sec-${section}`).classList.add('active');
         link.classList.add('active');
+        if (section === 'attendance') loadTeacherAttendanceSession();
         if (section === 'messages') loadTeacherMessages();
         if (section === 'homework') {
           loadHomework();
@@ -402,6 +441,7 @@
       if (document.getElementById('sec-homework').classList.contains('active')) {
         loadDeletedHomework();
       }
+      await loadTeacherAttendanceClasses();
     }
 
     async function loadStudents() {
@@ -416,50 +456,162 @@
       </tr>`).join('') || '<tr><td colspan="4">No students enrolled.</td></tr>';
     }
 
-    async function loadAttendanceStudents() {
-      const classId = document.getElementById('attClassSelect').value;
-      const date = document.getElementById('attDate').value;
-      if (!classId || !date) return;
+    let teacherAttendanceSession = null;
+    let currentTeacherId = null;
 
-      // Load students in the class
-      const students = await api(`${API}/students?class_id=${classId}`);
-      if (!students) return;
-
-      // Load existing attendance for this date
-      const existing = await api(`${API}/attendance?class_id=${classId}&date=${date}`);
-      const attMap = new Map();
-      if (existing) existing.forEach(a => attMap.set(a.enrollment_id || 0, a));
-
-      document.getElementById('attendanceTable').innerHTML = students.map(s => {
-        const att = attMap.get(s.enrollment_id);
-        const statusVal = att ? att.status : 'present';
-        const remarksVal = att ? (att.remarks || '') : '';
-        return `<tr>
-          <td>${s.first_name} ${s.last_name}</td>
-          <td><select id="att-status-${s.enrollment_id}">
-            <option value="present" ${statusVal === 'present' ? 'selected' : ''}>Present</option>
-            <option value="absent" ${statusVal === 'absent' ? 'selected' : ''}>Absent</option>
-            <option value="late" ${statusVal === 'late' ? 'selected' : ''}>Late</option>
-            <option value="excused" ${statusVal === 'excused' ? 'selected' : ''}>Excused</option>
-          </select></td>
-          <td><input type="text" id="att-remarks-${s.enrollment_id}" value="${remarksVal}" placeholder="Optional"></td>
-          <td><button class="btn btn-primary btn-sm" onclick="saveAttendance(${s.enrollment_id})">Save</button></td>
-        </tr>`;
-      }).join('') || '<tr><td colspan="4">No students.</td></tr>';
+    async function loadTeacherAttendanceClasses() {
+      const yearSelect = document.getElementById('attendanceYearSelect');
+      const termSelect = document.getElementById('attendanceTermSelect');
+      if (!yearSelect || !termSelect) return;
+      const years = [...document.getElementById('teacherYearSelect').options]
+        .map((option) => option.value);
+      yearSelect.innerHTML = years.map((year) => `<option value="${escHtml(year)}">${escHtml(year)}</option>`).join('');
+      yearSelect.value = selectedTeacherYear();
+      const params = new URLSearchParams({
+        academic_year: yearSelect.value,
+      });
+      const result = await api(`${API}/attendance/classes?${params.toString()}`);
+      if (!result || result.error) {
+        document.getElementById('teacherAttendanceNav').style.display = 'none';
+        if (result?.error) showAlert(result.error, 'error');
+        return;
+      }
+      if (termSelect.dataset.initialized !== 'true') {
+        termSelect.value = result.current_term || 'Term 1';
+        termSelect.dataset.initialized = 'true';
+      }
+      const allAssignments = result.classes || [];
+      const assignments = allAssignments.filter((assignment) => assignment.term === termSelect.value);
+      const attendanceNav = document.getElementById('teacherAttendanceNav');
+      attendanceNav.style.display = allAssignments.length ? '' : 'none';
+      if (!allAssignments.length && document.getElementById('sec-attendance').classList.contains('active')) {
+        document.getElementById('sec-assignments').classList.add('active');
+        document.getElementById('sec-attendance').classList.remove('active');
+      }
+      document.getElementById('attendanceClassSelect').innerHTML = '<option value="">Choose a class...</option>' + assignments
+        .map((assignment) => `<option value="${assignment.class_id}">${escHtml(assignment.class_name)} (${escHtml(assignment.class_code)}) - ${escHtml(assignment.assignment_role)}</option>`)
+        .join('');
+      if (!assignments.length) {
+        document.getElementById('teacherAttendanceTable').innerHTML = `<tr><td colspan="3">You have no attendance class assignment for ${escHtml(yearSelect.value)} ${escHtml(termSelect.value)}.</td></tr>`;
+      }
+      if (assignments.length && document.getElementById('attendanceDate').value) {
+        await loadTeacherAttendanceSession();
+      }
     }
 
-    async function saveAttendance(enrollmentId) {
-      const date = document.getElementById('attDate').value;
-      const status = document.getElementById(`att-status-${enrollmentId}`).value;
-      const remarks = document.getElementById(`att-remarks-${enrollmentId}`).value;
+    function todayLocalDate() {
+      const now = new Date();
+      const offset = now.getTimezoneOffset();
+      return new Date(now.getTime() - offset * 60000).toISOString().slice(0, 10);
+    }
 
-      const res = await api(`${API}/attendance`, 'POST', {
-        enrollment_id: enrollmentId, date_attended: date, status, remarks,
+    function attendanceDateIsWeekday(date) {
+      if (!date) return false;
+      const [year, month, day] = date.split('-').map(Number);
+      const parsed = new Date(Date.UTC(year, month - 1, day));
+      const weekday = parsed.getUTCDay();
+      return parsed.toISOString().slice(0, 10) === date && weekday >= 1 && weekday <= 5 && date <= todayLocalDate();
+    }
+
+    async function loadTeacherAttendanceSession() {
+      const classId = document.getElementById('attendanceClassSelect').value;
+      const date = document.getElementById('attendanceDate').value;
+      const body = document.getElementById('teacherAttendanceTable');
+      if (!classId || !date) {
+        body.innerHTML = '<tr><td colspan="3">Choose an assigned class and date.</td></tr>';
+        return;
+      }
+      if (!attendanceDateIsWeekday(date)) {
+        body.innerHTML = '<tr><td colspan="3">Choose a past or current Monday-Friday date.</td></tr>';
+        showAlert('Attendance is only available for weekdays, and future dates are not allowed.', 'error');
+        return;
+      }
+      const params = new URLSearchParams({
+        class_id: classId,
+        date,
+        academic_year: document.getElementById('attendanceYearSelect').value,
+        term: document.getElementById('attendanceTermSelect').value,
       });
-      if (res && !res.error) {
-        showAlert('Attendance saved');
-      } else {
-        showAlert(res?.error || 'Failed', 'error');
+      const result = await api(`${API}/attendance/session?${params.toString()}`);
+      if (!result || result.error) {
+        body.innerHTML = `<tr><td colspan="3">${escHtml(result?.error || 'Unable to load attendance.')}</td></tr>`;
+        if (result?.error) showAlert(result.error, 'error');
+        return;
+      }
+      teacherAttendanceSession = result.session;
+      currentTeacherId = Number(result.current_teacher_id);
+      const session = result.session;
+      const isOwner = !session || Number(session.edit_owner_teacher_id) === currentTeacherId;
+      document.getElementById('attendanceTakeoverWrap').style.display = session && !isOwner ? 'block' : 'none';
+      document.getElementById('attendanceTakeoverNotice').textContent = session && !isOwner
+        ? `${session.editor_name || 'The other class teacher'} saved this attendance first. You can view it, or explicitly take over editing.`
+        : '';
+      document.getElementById('attendanceEditorNotice').textContent = session
+        ? `Saved attendance for ${date}. Parents can see it. Telegram notices go to linked guardians when marks change.`
+        : `No attendance has been saved for ${date}. Parents cannot see these marks until you save the complete class.`;
+      body.innerHTML = (result.students || []).map((student) => {
+        const status = ['present', 'absent'].includes(String(student.attendance_status || '').toLowerCase())
+          ? String(student.attendance_status).toLowerCase()
+          : '';
+        return `<tr>
+          <td>${escHtml(student.admission_number || '-')}</td>
+          <td>${escHtml(`${student.first_name} ${student.last_name}`)}</td>
+          <td><select class="attendance-mark" data-enrollment-id="${student.enrollment_id}" ${isOwner ? '' : 'disabled'}>
+            <option value="">Choose...</option>
+            <option value="present" ${status === 'present' ? 'selected' : ''}>Present</option>
+            <option value="absent" ${status === 'absent' ? 'selected' : ''}>Absent</option>
+          </select></td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="3">No students enrolled for this class, year, and term.</td></tr>';
+      document.getElementById('saveAttendanceSessionBtn').disabled = !isOwner || !result.students?.length;
+      body.querySelectorAll('.attendance-mark').forEach((input) => input.addEventListener('change', updateAttendanceSaveButton));
+      updateAttendanceSaveButton();
+    }
+
+    function updateAttendanceSaveButton() {
+      const marks = [...document.querySelectorAll('#teacherAttendanceTable .attendance-mark')];
+      document.getElementById('saveAttendanceSessionBtn').disabled = !marks.length
+        || marks.some((mark) => !['present', 'absent'].includes(mark.value))
+        || (teacherAttendanceSession && Number(teacherAttendanceSession.edit_owner_teacher_id) !== currentTeacherId);
+    }
+
+    async function saveAttendanceSession() {
+      const marks = [...document.querySelectorAll('#teacherAttendanceTable .attendance-mark')].map((input) => ({
+        enrollment_id: Number(input.dataset.enrollmentId),
+        status: input.value,
+      }));
+      if (!marks.length || marks.some((mark) => !['present', 'absent'].includes(mark.status))) {
+        showAlert('Mark every student Present or Absent before saving.', 'error');
+        return;
+      }
+      const result = await api(`${API}/attendance/session`, 'POST', {
+        class_id: Number(document.getElementById('attendanceClassSelect').value),
+        academic_year: document.getElementById('attendanceYearSelect').value,
+        term: document.getElementById('attendanceTermSelect').value,
+        date_attended: document.getElementById('attendanceDate').value,
+        marks,
+      });
+      if (result && !result.error) {
+        showAlert(result.message || 'Attendance saved');
+        await loadTeacherAttendanceSession();
+      } else if (result?.error) {
+        showAlert(result.error, 'error');
+        await loadTeacherAttendanceSession();
+      }
+    }
+
+    async function takeOverAttendance() {
+      const result = await api(`${API}/attendance/session/takeover`, 'POST', {
+        class_id: Number(document.getElementById('attendanceClassSelect').value),
+        academic_year: document.getElementById('attendanceYearSelect').value,
+        term: document.getElementById('attendanceTermSelect').value,
+        date_attended: document.getElementById('attendanceDate').value,
+      });
+      if (result && !result.error) {
+        showAlert(result.message || 'Editing access transferred');
+        await loadTeacherAttendanceSession();
+      } else if (result?.error) {
+        showAlert(result.error, 'error');
       }
     }
 
@@ -758,6 +910,15 @@
     }
 
     // Initial load
+    document.getElementById('attendanceDate').value = todayLocalDate();
+    document.getElementById('attendanceDate').max = todayLocalDate();
+    document.getElementById('attendanceYearSelect')?.addEventListener('change', () => {
+      document.getElementById('teacherYearSelect').value = document.getElementById('attendanceYearSelect').value;
+      reloadTeacherYearData();
+    });
+    document.getElementById('attendanceTermSelect')?.addEventListener('change', loadTeacherAttendanceClasses);
+    document.getElementById('attendanceClassSelect')?.addEventListener('change', loadTeacherAttendanceSession);
+    document.getElementById('attendanceDate')?.addEventListener('change', loadTeacherAttendanceSession);
     buildAcademicYearOptions().then(() => loadAssignments());
     loadTeacherUnreadCount();
     // Auto-refresh notification badge every 30s for real-time updates

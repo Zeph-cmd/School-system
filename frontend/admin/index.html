@@ -28,6 +28,8 @@
         <a href="#" data-section="teachers">&#128105;&#8205;&#127979; <span>Teachers</span></a>
         <a href="#" data-section="parents">&#128106; <span>Parents</span></a>
         <a href="#" data-section="classes">&#127979; <span>Classes</span></a>
+        <a href="#" data-section="class-teachers">&#128100; <span>Class Assignment</span></a>
+        <a href="#" data-section="attendance">&#128203; <span>Attendance</span></a>
         <a href="#" data-section="subjects">&#128218; <span>Subjects</span></a>
         <a href="#" data-section="fees">&#128176; <span>Fees</span></a>
         <a href="#" data-section="assignments">&#128221; <span>Assignments</span></a>
@@ -293,6 +295,65 @@
           <table><thead><tr>
             <th>ID</th><th>Teacher</th><th>Emp No</th><th>Subject</th><th>Class</th><th>Year</th><th>Term</th><th>Actions</th>
           </tr></thead><tbody id="assignmentsTable"></tbody></table>
+        </div>
+      </div>
+
+      <div id="sec-class-teachers" class="section">
+        <h1>Class Teacher Assignment</h1>
+        <p style="color:var(--text-light); margin-bottom:1rem;">Assign one main and optionally one assistant class teacher per class, academic year, and term. Each teacher can serve as class teacher for only one class in that period. Use the class code to identify the class.</p>
+        <div class="record-card" style="max-width:760px; margin-bottom:1rem;">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="classTeacherYear">Academic Year</label>
+              <input id="classTeacherYear" type="text" placeholder="2026/2027">
+            </div>
+            <div class="form-group">
+              <label for="classTeacherTerm">Term</label>
+              <select id="classTeacherTerm">
+                <option>Term 1</option><option>Term 2</option><option>Term 3</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="classTeacherClass">Class</label>
+            <select id="classTeacherClass"><option value="">Choose class...</option></select>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="mainClassTeacher">Main class teacher</label>
+              <select id="mainClassTeacher"><option value="">Not assigned</option></select>
+            </div>
+            <div class="form-group">
+              <label for="assistantClassTeacher">Assistant class teacher (optional)</label>
+              <select id="assistantClassTeacher"><option value="">Not assigned</option></select>
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary" onclick="saveClassTeacherAssignments()">Save Class Teachers</button>
+        </div>
+        <div class="table-container">
+          <table><thead><tr>
+            <th>Class</th><th>Class Code</th><th>Main Teacher</th><th>Assistant Teacher</th>
+          </tr></thead><tbody id="classTeacherAssignmentsTable"></tbody></table>
+        </div>
+      </div>
+
+      <div id="sec-attendance" class="section">
+        <h1>Attendance (Read Only)</h1>
+        <div class="btn-group">
+          <select id="adminAttendanceClass">
+            <option value="">All Classes</option>
+          </select>
+          <input id="adminAttendanceYear" type="text" placeholder="Academic year (e.g. 2026/2027)">
+          <select id="adminAttendanceTerm">
+            <option value="">Choose term...</option>
+            <option>Term 1</option><option>Term 2</option><option>Term 3</option>
+          </select>
+          <button class="btn btn-primary" onclick="loadAdminAttendance()">Apply Filters</button>
+        </div>
+        <div class="table-container">
+          <table><thead><tr>
+            <th>Date</th><th>Class</th><th>Class Code</th><th>Admission No.</th><th>Student</th><th>Status</th>
+          </tr></thead><tbody id="adminAttendanceTable"></tbody></table>
         </div>
       </div>
 
@@ -571,6 +632,8 @@
         subjects: loadSubjects,
         fees: loadFees,
         assignments: loadAssignments,
+        'class-teachers': loadClassTeacherAssignments,
+        attendance: loadAdminAttendanceOptions,
         homework: loadHomework,
         approvals: loadApprovals,
         record: () => {},
@@ -1926,6 +1989,142 @@
       </tr>`).join('');
     }
 
+    async function loadClassTeacherAssignments() {
+      const yearInput = document.getElementById('classTeacherYear');
+      const termInput = document.getElementById('classTeacherTerm');
+      const settings = await api(`${API}/academic-year-settings`);
+      if (yearInput && !yearInput.value) yearInput.value = settings?.current_academic_year || '';
+      if (termInput && termInput.dataset.initialized !== 'true' && settings?.current_term) {
+        termInput.value = settings.current_term;
+        termInput.dataset.initialized = 'true';
+      }
+
+      const [classes, teachers, assignments] = await Promise.all([
+        api(`${API}/classes`),
+        api(`${API}/teachers`),
+        api(`${API}/class-teachers?academic_year=${encodeURIComponent(yearInput.value)}&term=${encodeURIComponent(termInput.value)}`),
+      ]);
+      if (!Array.isArray(classes) || !Array.isArray(teachers) || !Array.isArray(assignments)) return;
+      dataCache.classTeacherAssignments = assignments;
+      const classOptions = classes
+        .map((item) => `<option value="${item.class_id}">${escHtml(item.class_name)} (${escHtml(item.class_code || '-')})</option>`)
+        .join('');
+      const teacherOptions = teachers
+        .map((item) => `<option value="${item.teacher_id}">${escHtml(`${item.first_name} ${item.last_name}`)} (${escHtml(item.employee_number || 'No employee no.')})</option>`)
+        .join('');
+      const classSelect = document.getElementById('classTeacherClass');
+      const previousClass = classSelect.value;
+      classSelect.innerHTML = '<option value="">Choose class...</option>' + classOptions;
+      if (classes.some((item) => String(item.class_id) === previousClass)) classSelect.value = previousClass;
+      ['mainClassTeacher', 'assistantClassTeacher'].forEach((id) => {
+        const select = document.getElementById(id);
+        const previous = select.value;
+        select.innerHTML = '<option value="">Not assigned</option>' + teacherOptions;
+        if (teachers.some((item) => String(item.teacher_id) === previous)) select.value = previous;
+      });
+      renderClassTeacherAssignments();
+      loadClassTeacherEditor();
+    }
+
+    function renderClassTeacherAssignments() {
+      const rows = dataCache.classTeacherAssignments || [];
+      document.getElementById('classTeacherAssignmentsTable').innerHTML = rows.map((row) => `
+        <tr>
+          <td>${escHtml(row.class_name)}</td><td>${escHtml(row.class_code)}</td>
+          <td>${escHtml(row.main_teacher_name || 'Not assigned')}</td>
+          <td>${escHtml(row.assistant_teacher_name || 'Not assigned')}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="4">No classes found.</td></tr>';
+    }
+
+    function loadClassTeacherEditor() {
+      const classId = document.getElementById('classTeacherClass')?.value || '';
+      const row = (dataCache.classTeacherAssignments || []).find((item) => String(item.class_id) === String(classId));
+      document.getElementById('mainClassTeacher').value = row?.main_teacher_id ? String(row.main_teacher_id) : '';
+      document.getElementById('assistantClassTeacher').value = row?.assistant_teacher_id ? String(row.assistant_teacher_id) : '';
+    }
+
+    async function saveClassTeacherAssignments() {
+      const payload = {
+        class_id: Number(document.getElementById('classTeacherClass').value),
+        academic_year: document.getElementById('classTeacherYear').value.trim(),
+        term: document.getElementById('classTeacherTerm').value,
+        main_teacher_id: document.getElementById('mainClassTeacher').value || null,
+        assistant_teacher_id: document.getElementById('assistantClassTeacher').value || null,
+      };
+      if (!payload.class_id) {
+        showAlert('Choose a class first.', 'error');
+        return;
+      }
+      if (!payload.main_teacher_id && !payload.assistant_teacher_id) {
+        const { confirmed } = await openActionDialog({
+          title: 'Remove class teacher assignments',
+          message: 'Remove both class teacher assignments for this class, academic year, and term?',
+          okLabel: 'Remove',
+        });
+        if (!confirmed) return;
+      }
+      const result = await api(`${API}/class-teachers`, 'PUT', payload);
+      if (result && !result.error) {
+        showAlert(result.message || 'Class teacher assignments saved');
+        await loadClassTeacherAssignments();
+      } else if (result?.error) {
+        showAlert(result.error, 'error');
+      }
+    }
+
+    async function loadAdminAttendanceOptions() {
+      const [classes, settings] = await Promise.all([
+        api(`${API}/classes`),
+        api(`${API}/academic-year-settings`),
+      ]);
+      if (!Array.isArray(classes)) return;
+      const classSelect = document.getElementById('adminAttendanceClass');
+      const previousClass = classSelect.value;
+      classSelect.innerHTML = '<option value="">All Classes</option>' + classes
+        .map((item) => `<option value="${item.class_id}">${escHtml(item.class_name)} (${escHtml(item.class_code || '-')})</option>`)
+        .join('');
+      if (classes.some((item) => String(item.class_id) === previousClass)) classSelect.value = previousClass;
+      const yearInput = document.getElementById('adminAttendanceYear');
+      if (yearInput && !yearInput.value) yearInput.value = settings?.current_academic_year || '';
+      const termSelect = document.getElementById('adminAttendanceTerm');
+      if (termSelect && termSelect.dataset.initialized !== 'true' && settings?.current_term) {
+        termSelect.value = settings.current_term;
+        termSelect.dataset.initialized = 'true';
+      }
+      if (yearInput.value && termSelect.value) await loadAdminAttendance();
+    }
+
+    async function loadAdminAttendance() {
+      const classId = document.getElementById('adminAttendanceClass').value;
+      const year = document.getElementById('adminAttendanceYear').value.trim();
+      const term = document.getElementById('adminAttendanceTerm').value;
+      if (!year || !term) {
+        showAlert('Choose an academic year and term to view attendance.', 'error');
+        return;
+      }
+      const params = new URLSearchParams({ academic_year: year, term });
+      if (classId) params.set('class_id', classId);
+      const rows = await api(`${API}/attendance?${params.toString()}`);
+      if (!Array.isArray(rows)) {
+        if (rows?.error) showAlert(rows.error, 'error');
+        return;
+      }
+      document.getElementById('adminAttendanceTable').innerHTML = rows.map((row) => {
+        const status = String(row.attendance_status || '').toLowerCase();
+        const statusLabel = ['present', 'absent', 'late', 'excused'].includes(status) ? status : 'not marked';
+        return `
+          <tr>
+            <td>${escHtml(String(row.date_attended || '').slice(0, 10))}</td>
+            <td>${escHtml(row.class_name)}</td><td>${escHtml(row.class_code)}</td>
+            <td>${escHtml(row.admission_number || '-')}</td>
+            <td>${escHtml(`${row.first_name || ''} ${row.last_name || ''}`.trim())}</td>
+            <td>${statusBadge(statusLabel)}</td>
+          </tr>
+        `;
+      }).join('') || '<tr><td colspan="6">No saved attendance for these filters.</td></tr>';
+    }
+
     // ── Homework ────────────────────────────────────
     async function loadHomework() {
       const data = await api(`${API}/homework`);
@@ -2692,6 +2891,12 @@
     document.getElementById('prioritySaveBtn')?.addEventListener('click', savePriorityDecision);
     document.getElementById('bulkSourceClass')?.addEventListener('change', renderBulkClassBatch);
     document.getElementById('bulkDestinationClass')?.addEventListener('change', updateBulkProgressionCount);
+    document.getElementById('classTeacherYear')?.addEventListener('change', loadClassTeacherAssignments);
+    document.getElementById('classTeacherTerm')?.addEventListener('change', loadClassTeacherAssignments);
+    document.getElementById('classTeacherClass')?.addEventListener('change', loadClassTeacherEditor);
+    document.getElementById('adminAttendanceYear')?.addEventListener('change', loadAdminAttendance);
+    document.getElementById('adminAttendanceTerm')?.addEventListener('change', loadAdminAttendance);
+    document.getElementById('adminAttendanceClass')?.addEventListener('change', loadAdminAttendance);
     loadDashboard();
     loadNotifBadge();
 

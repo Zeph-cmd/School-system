@@ -58,6 +58,9 @@ Role guards are enforced on route groups:
 - Alerts are generic and sent only to directly affected, actively linked parents/teachers for supported non-grade, non-financial events. A class broadcast targets parents with students in that active class, not all users. Grades, grade changes, fees, tuition, and other financial data are excluded.
 - The bot only sends alerts; messages to the bot receive a prompt to use the school app. Configure `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, and `TELEGRAM_WEBHOOK_SECRET` as private backend environment variables. Never put the bot token in source or logs.
 - Telegram send or recipient-lookup failures are logged and do not alter the school operation's response.
+- Daily attendance uses `attendance_sessions` for publish/edit ownership and `class_teacher_assignments` for one main plus optional assistant per class/year/term. Existing databases need `database/migrations/20261210_class_attendance.sql` applied once; it backfills session headers while retaining existing attendance rows.
+- `POST /api/teacher/attendance/session` saves a complete Present/Absent roster transactionally. Session uniqueness is one class/day; only weekdays up to the database's current date are allowed. The first saver owns editing; the other assigned teacher must call the takeover endpoint before changing a saved session.
+- Parent attendance reads only saved sessions and accepts student, academic-year, and term filters. Admin attendance is read-only and filterable by class/year/term. Telegram notices are sent after save for changed marks to linked guardian accounts only.
 
 ## 3. Data and Environment
 

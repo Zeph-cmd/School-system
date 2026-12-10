@@ -20,6 +20,8 @@ const ASSISTANT_GUIDES = {
 - Enrollments: class membership records an academic year and starting term.
 - Fees: choose the academic year and term to review tuition due and payments; update payments in the fees section.
 - Teaching Assignments: assign teachers to classes per subject, academic year and term.
+- Class Assignment: assign one main and an optional assistant class teacher per class/year/term. A teacher can serve only one class in that period. Use the class code to verify the class.
+- Attendance: review saved attendance read-only by class, academic year and term.
 - Homework: monitor homework set by teachers.
 - Users & Roles: manage login accounts and role assignments; accounts can be pending, approved, suspended.
 - Registrations: approve or reject new sign-up requests.
@@ -32,7 +34,7 @@ const ASSISTANT_GUIDES = {
 - Profile: your teacher record and specializations.
 - My Assignments: the classes and subjects you are assigned to for the current academic year. Everything else is scoped to these assignments.
 - My Students: students enrolled in your assigned classes, with parent contact numbers. Student admission numbers are not shown to teachers by design.
-- Attendance: mark daily attendance for your assigned classes; marking again for the same day updates the existing record.
+- Attendance: only class-assigned main/assistant teachers see this tab. Mark every student Present or Absent for a weekday and save the full roster. The first teacher to save owns editing; the other teacher must explicitly take over before editing. Parents see only saved records.
 - Grades: enter and update grades for students in your assigned classes. Whether you may edit an already-entered grade depends on the administrator's grade-edit approval gate; you can check the edit status. Grade change requests may go to the admin for approval.
 - Homework: create homework for your assigned classes, update or delete it; deleted homework can be viewed and restored.
 - Messaging: message parents of students in your assigned classes; see unread counts, read conversations, and reply to parent messages.`,
@@ -41,7 +43,7 @@ const ASSISTANT_GUIDES = {
 - My Children: the children linked to your account, with their class, academic year and status. All other information is per-child.
 - Fees: tuition due and paid for each child.
 - Results & Grades: term results and grades for each child.
-- Attendance: attendance history for each child.
+- Attendance: filter saved daily attendance by child, academic year, and term. Linked Telegram guardians are notified after a saved mark changes.
 - Homework: homework set for each child's class.
 - Messages: conversations with your children's teachers; see unread counts, open conversations, and reply.
 - Contact: email your children's teachers directly, or contact the school administration (e.g. about registration or account issues).

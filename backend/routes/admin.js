@@ -5,6 +5,7 @@ const authorize = require('../middleware/role');
 const { trackAdminIpAccess, trackAdminDeviceAccess } = require('../middleware/adminAccessTracker');
 const admin = require('../controllers/adminController');
 const telegram = require('../controllers/telegramController');
+const attendance = require('../controllers/attendanceController');
 
 // All admin routes require authentication + admin role
 router.use(authenticate, authorize('admin'));
@@ -23,6 +24,9 @@ router.get('/academic-year-settings', admin.getAcademicYearSettings);
 router.put('/academic-year-settings', admin.setAcademicYearSettings);
 router.get('/current-term-settings', admin.getCurrentTermSettings);
 router.put('/current-term-settings', admin.setCurrentTermSettings);
+router.get('/attendance', attendance.getAdminAttendance);
+router.get('/class-teachers', attendance.getClassTeacherAssignments);
+router.put('/class-teachers', attendance.setClassTeacherAssignments);
 
 // Students CRUD
 router.get('/students', admin.getStudents);
