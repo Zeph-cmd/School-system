@@ -60,7 +60,7 @@ Role guards are enforced on route groups:
 - Telegram send or recipient-lookup failures are logged and do not alter the school operation's response.
 - Daily attendance uses `attendance_sessions` for publish/edit ownership and `class_teacher_assignments` for one main plus optional assistant per class/year/term. Existing databases need `database/migrations/20261210_class_attendance.sql` applied once; it backfills session headers while retaining existing attendance rows.
 - `POST /api/teacher/attendance/session` saves a complete Present/Absent roster transactionally. Session uniqueness is one class/day; only weekdays up to the database's current date are allowed. The first saver owns editing; the other assigned teacher must call the takeover endpoint before changing a saved session.
-- Parent attendance reads only saved sessions and accepts student, academic-year, and term filters. Admin attendance is read-only and filterable by class/year/term. Telegram notices are sent after save for changed marks to linked guardian accounts only.
+- Parent attendance reads only saved sessions and accepts student, academic-year, and term filters. Admin attendance is read-only and requires class, academic year, term, and date filters. Telegram notices are sent after save for changed marks to linked guardian accounts only.
 
 ## 3. Data and Environment
 

@@ -135,7 +135,7 @@ Before using daily attendance on an existing database, apply `database/migration
 - Only the assigned main/assistant teachers get the Attendance tab and attendance API access for that class/year/term.
 - Teachers can record a class once per weekday, for today or a past weekday, by marking every student **Present** or **Absent** and saving the whole roster. Weekends and future dates are rejected. There is no holiday calendar; the school skips attendance on holidays.
 - The first teacher to save owns editing. The other assigned teacher can view the saved session and must explicitly take over before editing. A successful save publishes the session to parents; changing a mark notifies linked Telegram guardians after save.
-- Parents can filter their child's saved attendance by academic year and term. Admins can filter attendance by class, academic year, and term in a read-only view.
+- Parents can filter their child's saved attendance by academic year and term. Admins can filter saved attendance by class, academic year, term, and date in a read-only view; results stay blank until all filters are applied.
 
 ## Testing
 

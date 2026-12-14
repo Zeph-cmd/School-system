@@ -3139,6 +3139,7 @@ async function getNotifications(req, res) {
 // ─── STUDENT RECORD LOOKUP ──────────────────────────────────────
 async function getStudentRecord(req, res) {
   try {
+    await ensureClassTuitionStructures();
     const { admission_number, student_id, first_name, last_name } = req.query;
     let studentQuery = 'SELECT * FROM students WHERE 1=1';
     const params = [];
@@ -3177,6 +3178,28 @@ async function getStudentRecord(req, res) {
       ORDER BY e.date_enrolled, e.enrollment_id
     `, [student.student_id]);
 
+    const feeRes = await pool.query(`
+      SELECT f.fee_id, f.fee_type, f.description, f.amount_due, f.amount_paid,
+             f.status, f.term, f.billing_cycle, f.billing_period, f.due_date,
+             e.academic_year, c.class_name
+      FROM fees f
+      JOIN enrollments e ON e.enrollment_id = f.enrollment_id
+      JOIN classes c ON c.class_id = e.class_id
+      WHERE e.student_id = $1
+      ORDER BY e.academic_year DESC, COALESCE(f.term, e.term, 'Term 1'), f.fee_id DESC
+    `, [student.student_id]);
+
+    const gradeRes = await pool.query(`
+      SELECT g.grade_id, g.term, g.marks, g.grade_letter, g.remarks,
+             g.created_at, sub.subject_name, e.academic_year, c.class_name
+      FROM grades g
+      JOIN enrollments e ON e.enrollment_id = g.enrollment_id
+      JOIN subjects sub ON sub.subject_id = g.subject_id
+      JOIN classes c ON c.class_id = e.class_id
+      WHERE e.student_id = $1
+      ORDER BY e.academic_year DESC, g.term, sub.subject_name, g.grade_id
+    `, [student.student_id]);
+
     const enrollments = enrollRes.rows;
     const firstEnrollment = enrollments.length > 0 ? enrollments[0].enrollment_date : null;
     const startedClass = enrollments.length > 0 ? enrollments[0].class_name : null;
@@ -3200,6 +3223,8 @@ async function getStudentRecord(req, res) {
       student,
       parents: parentRes.rows,
       enrollments,
+      fees: feeRes.rows,
+      grades: gradeRes.rows,
       started_class: startedClass,
       started_academic_year: startedAcademicYear,
       started_term: startedTerm,
@@ -3256,6 +3281,16 @@ async function getTeacherRecord(req, res) {
       [teacher.teacher_id]
     );
 
+    const attendanceAssignmentRes = await pool.query(
+      `SELECT cta.class_teacher_assignment_id, cta.assignment_role,
+              cta.academic_year, cta.term, c.class_name, c.class_code
+       FROM class_teacher_assignments cta
+       JOIN classes c ON c.class_id = cta.class_id
+       WHERE cta.teacher_id = $1
+       ORDER BY cta.academic_year DESC, cta.term, c.class_name, cta.assignment_role`,
+      [teacher.teacher_id]
+    );
+
     let account = null;
     if (teacher.email) {
       const accountRes = await pool.query(
@@ -3274,6 +3309,7 @@ async function getTeacherRecord(req, res) {
       teacher,
       account,
       assignments: assignmentRes.rows,
+      attendance_assignments: attendanceAssignmentRes.rows,
     });
   } catch (err) {
     console.error('Teacher record lookup error:', err);

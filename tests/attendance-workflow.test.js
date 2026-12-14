@@ -4,9 +4,11 @@ const path = require('path');
 const poolPath = path.resolve(__dirname, '../backend/config/db.js');
 let state;
 const attendanceReadQueries = [];
+const attendanceReadParams = [];
 const pool = {
-  query: async (sql) => {
+  query: async (sql, params = []) => {
     attendanceReadQueries.push(sql);
+    attendanceReadParams.push(params);
     if (sql.includes('CURRENT_DATE::text')) return { rows: [{ today: '2026-12-10' }] };
     if (sql.includes('FROM class_teacher_assignments cta')) {
       return { rows: [{ teacher_id: 9, assignment_role: 'main', class_name: 'Primary 1', class_code: 'P1' }] };
@@ -98,6 +100,7 @@ require.cache[notificationsPath] = {
 const {
   getTeacherAttendanceSession,
   saveTeacherAttendanceSession,
+  getAdminAttendance,
 } = require('../backend/controllers/attendanceController');
 
 function createResponse() {
@@ -198,6 +201,34 @@ async function testTeacherAttendanceDoesNotExposeAdmissionNumber() {
   assert.ok(!/admission_number/i.test(rosterQuery));
 }
 
+async function testAdminAttendanceRequiresClassYearTermAndDate() {
+  attendanceReadQueries.length = 0;
+  attendanceReadParams.length = 0;
+  const invalidRes = createResponse();
+  await getAdminAttendance({
+    query: { class_id: '3', academic_year: '2026/2027', term: 'Term 1' },
+  }, invalidRes);
+  assert.strictEqual(invalidRes.statusCode, 400);
+  assert.strictEqual(attendanceReadQueries.length, 0);
+
+  const invalidDateRes = createResponse();
+  await getAdminAttendance({
+    query: { class_id: '3', academic_year: '2026/2027', term: 'Term 1', date: 'not-a-date' },
+  }, invalidDateRes);
+  assert.strictEqual(invalidDateRes.statusCode, 400);
+  assert.strictEqual(attendanceReadQueries.length, 0);
+
+  const res = createResponse();
+  await getAdminAttendance({
+    query: { class_id: '3', academic_year: '2026/2027', term: 'Term 1', date: '2026-12-10' },
+  }, res);
+  assert.strictEqual(res.statusCode, 200);
+  const adminQuery = attendanceReadQueries.find((sql) => sql.includes('FROM attendance_sessions s'));
+  assert.ok(adminQuery);
+  assert.match(adminQuery, /s\.class_id = \$3 AND s\.date_attended = \$4::date/);
+  assert.deepStrictEqual(attendanceReadParams[0], ['2026/2027', 'Term 1', 3, '2026-12-10']);
+}
+
 async function testFirstTeacherSaveOwnsSessionAndNotifiesAfterCommit() {
   resetState();
   const res = createResponse();
@@ -247,6 +278,7 @@ async function testIncompleteRosterRollsBackWithoutPublishing() {
 async function run() {
   await testRejectsWeekendAndInvalidStatuses();
   await testTeacherAttendanceDoesNotExposeAdmissionNumber();
+  await testAdminAttendanceRequiresClassYearTermAndDate();
   await testFirstTeacherSaveOwnsSessionAndNotifiesAfterCommit();
   await testOtherTeacherMustTakeOverExplicitly();
   await testEditsPreserveExistingRemarks();

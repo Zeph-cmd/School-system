@@ -408,9 +408,15 @@ async function takeOverTeacherAttendanceSession(req, res) {
 async function getAdminAttendance(req, res) {
   const academicYear = parseAcademicYear(req.query.academic_year);
   const term = normalizeTerm(req.query.term);
-  const classId = req.query.class_id ? Number(req.query.class_id) : null;
-  if (!academicYear || !term || (classId !== null && (!Number.isInteger(classId) || classId < 1))) {
-    return res.status(400).json({ error: 'A valid academic_year and term are required; class_id is optional' });
+  const classId = Number(req.query.class_id);
+  const date = String(req.query.date || '');
+  const dateParts = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const parsedDate = dateParts
+    ? new Date(Date.UTC(Number(dateParts[1]), Number(dateParts[2]) - 1, Number(dateParts[3])))
+    : null;
+  const validDate = Boolean(parsedDate && parsedDate.toISOString().slice(0, 10) === date);
+  if (!academicYear || !term || !Number.isInteger(classId) || classId < 1 || !validDate) {
+    return res.status(400).json({ error: 'A valid class_id, academic_year, term, and date are required' });
   }
   try {
     const result = await pool.query(
@@ -433,9 +439,9 @@ async function getAdminAttendance(req, res) {
          LIMIT 1
        ) mark ON TRUE
        WHERE s.status = 'saved' AND s.academic_year = $1 AND s.term = $2
-         AND ($3::int IS NULL OR s.class_id = $3)
+         AND s.class_id = $3 AND s.date_attended = $4::date
        ORDER BY s.date_attended DESC, c.class_name, student.last_name, student.first_name`,
-      [academicYear, term, classId]
+      [academicYear, term, classId, date]
     );
     res.json(result.rows);
   } catch (error) {

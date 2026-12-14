@@ -7,7 +7,7 @@
     "start": "node backend/server.js",
     "dev": "node --watch backend/server.js",
     "test": "node tests/quick-test.js",
-    "test:admin": "node tests/admin-bulk-reclassify.test.js",
+    "test:admin": "node tests/admin-bulk-reclassify.test.js && node tests/admin-record-details.test.js",
     "test:attendance": "node tests/attendance-workflow.test.js && node tests/attendance-readers.test.js",
     "test:messages": "node tests/text-only-message.test.js",
     "test:parent": "node tests/parent-current-term.test.js && node tests/parent-class-filter.test.js",
