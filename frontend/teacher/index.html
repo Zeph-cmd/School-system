@@ -96,8 +96,8 @@
             <button type="button" class="btn" onclick="takeOverAttendance()">Take Over Editing</button>
           </div>
           <div class="table-container">
-            <table><thead><tr><th>Admission No.</th><th>Student</th><th>Attendance</th></tr></thead>
-              <tbody id="teacherAttendanceTable"><tr><td colspan="3">Choose an assigned class and date.</td></tr></tbody>
+            <table><thead><tr><th>Student</th><th>Attendance</th></tr></thead>
+              <tbody id="teacherAttendanceTable"><tr><td colspan="2">Choose an assigned class and date.</td></tr></tbody>
             </table>
           </div>
           <button type="button" class="btn btn-primary" id="saveAttendanceSessionBtn" onclick="saveAttendanceSession()" disabled>Save Attendance</button>
@@ -214,11 +214,11 @@
           </div>
           <div class="form-group">
             <label>Subject</label>
-            <input type="text" id="msgSubject" placeholder="Optional subject">
+            <input type="text" id="msgSubject" maxlength="150" placeholder="Optional subject">
           </div>
           <div class="form-group">
             <label>Message</label>
-            <textarea id="msgBody" rows="4" placeholder="Type your message..."></textarea>
+            <textarea id="msgBody" rows="4" maxlength="5000" placeholder="Type your message..."></textarea>
           </div>
           <button class="btn btn-primary" onclick="sendParentMessage()">Send</button>
         </div>
@@ -492,7 +492,7 @@
         .map((assignment) => `<option value="${assignment.class_id}">${escHtml(assignment.class_name)} (${escHtml(assignment.class_code)}) - ${escHtml(assignment.assignment_role)}</option>`)
         .join('');
       if (!assignments.length) {
-        document.getElementById('teacherAttendanceTable').innerHTML = `<tr><td colspan="3">You have no attendance class assignment for ${escHtml(yearSelect.value)} ${escHtml(termSelect.value)}.</td></tr>`;
+        document.getElementById('teacherAttendanceTable').innerHTML = `<tr><td colspan="2">You have no attendance class assignment for ${escHtml(yearSelect.value)} ${escHtml(termSelect.value)}.</td></tr>`;
       }
       if (assignments.length && document.getElementById('attendanceDate').value) {
         await loadTeacherAttendanceSession();
@@ -518,11 +518,11 @@
       const date = document.getElementById('attendanceDate').value;
       const body = document.getElementById('teacherAttendanceTable');
       if (!classId || !date) {
-        body.innerHTML = '<tr><td colspan="3">Choose an assigned class and date.</td></tr>';
+        body.innerHTML = '<tr><td colspan="2">Choose an assigned class and date.</td></tr>';
         return;
       }
       if (!attendanceDateIsWeekday(date)) {
-        body.innerHTML = '<tr><td colspan="3">Choose a past or current Monday-Friday date.</td></tr>';
+        body.innerHTML = '<tr><td colspan="2">Choose a past or current Monday-Friday date.</td></tr>';
         showAlert('Attendance is only available for weekdays, and future dates are not allowed.', 'error');
         return;
       }
@@ -534,7 +534,7 @@
       });
       const result = await api(`${API}/attendance/session?${params.toString()}`);
       if (!result || result.error) {
-        body.innerHTML = `<tr><td colspan="3">${escHtml(result?.error || 'Unable to load attendance.')}</td></tr>`;
+        body.innerHTML = `<tr><td colspan="2">${escHtml(result?.error || 'Unable to load attendance.')}</td></tr>`;
         if (result?.error) showAlert(result.error, 'error');
         return;
       }
@@ -554,7 +554,6 @@
           ? String(student.attendance_status).toLowerCase()
           : '';
         return `<tr>
-          <td>${escHtml(student.admission_number || '-')}</td>
           <td>${escHtml(`${student.first_name} ${student.last_name}`)}</td>
           <td><select class="attendance-mark" data-enrollment-id="${student.enrollment_id}" ${isOwner ? '' : 'disabled'}>
             <option value="">Choose...</option>
@@ -562,7 +561,7 @@
             <option value="absent" ${status === 'absent' ? 'selected' : ''}>Absent</option>
           </select></td>
         </tr>`;
-      }).join('') || '<tr><td colspan="3">No students enrolled for this class, year, and term.</td></tr>';
+      }).join('') || '<tr><td colspan="2">No students enrolled for this class, year, and term.</td></tr>';
       document.getElementById('saveAttendanceSessionBtn').disabled = !isOwner || !result.students?.length;
       body.querySelectorAll('.attendance-mark').forEach((input) => input.addEventListener('change', updateAttendanceSaveButton));
       updateAttendanceSaveButton();
@@ -885,7 +884,7 @@
           <h3><button class="back-btn" onclick="backToTeacherMessages()">&#8592;</button> ${escHtml(firstMsg?.subject || 'Conversation')}</h3>
           <div class="msg-thread">${thread}</div>
           <div class="reply-box">
-            <textarea id="teacherReplyBody" rows="2" placeholder="Type reply..."></textarea>
+            <textarea id="teacherReplyBody" rows="2" maxlength="5000" placeholder="Type reply..."></textarea>
             <button class="btn btn-primary" onclick="sendTeacherReply(${id})">Reply</button>
           </div>
         </div>

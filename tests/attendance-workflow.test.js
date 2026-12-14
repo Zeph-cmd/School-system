@@ -3,9 +3,24 @@ const path = require('path');
 
 const poolPath = path.resolve(__dirname, '../backend/config/db.js');
 let state;
+const attendanceReadQueries = [];
 const pool = {
   query: async (sql) => {
+    attendanceReadQueries.push(sql);
     if (sql.includes('CURRENT_DATE::text')) return { rows: [{ today: '2026-12-10' }] };
+    if (sql.includes('FROM class_teacher_assignments cta')) {
+      return { rows: [{ teacher_id: 9, assignment_role: 'main', class_name: 'Primary 1', class_code: 'P1' }] };
+    }
+    if (sql.includes('SELECT s.*, owner.first_name')) return { rows: [] };
+    if (sql.includes('SELECT e.enrollment_id, e.student_id,') && sql.includes('attendance_status')) {
+      return { rows: [{
+        enrollment_id: 101,
+        student_id: 1,
+        first_name: 'Demo',
+        last_name: 'Student',
+        attendance_status: null,
+      }] };
+    }
     return { rows: [] };
   },
   connect: async () => ({
@@ -80,7 +95,10 @@ require.cache[notificationsPath] = {
   },
 };
 
-const { saveTeacherAttendanceSession } = require('../backend/controllers/attendanceController');
+const {
+  getTeacherAttendanceSession,
+  saveTeacherAttendanceSession,
+} = require('../backend/controllers/attendanceController');
 
 function createResponse() {
   return {
@@ -160,6 +178,26 @@ async function testRejectsWeekendAndInvalidStatuses() {
   assert.match(res.body.error, /future date/);
 }
 
+async function testTeacherAttendanceDoesNotExposeAdmissionNumber() {
+  attendanceReadQueries.length = 0;
+  const res = createResponse();
+  await getTeacherAttendanceSession({
+    user: { user_id: 20 },
+    query: {
+      class_id: '3',
+      academic_year: '2026/2027',
+      term: 'Term 1',
+      date: '2026-12-10',
+    },
+  }, res);
+
+  assert.strictEqual(res.statusCode, 200);
+  assert.strictEqual(Object.prototype.hasOwnProperty.call(res.body.students[0], 'admission_number'), false);
+  const rosterQuery = attendanceReadQueries.find((sql) => sql.includes('attendance_status'));
+  assert.ok(rosterQuery);
+  assert.ok(!/admission_number/i.test(rosterQuery));
+}
+
 async function testFirstTeacherSaveOwnsSessionAndNotifiesAfterCommit() {
   resetState();
   const res = createResponse();
@@ -208,6 +246,7 @@ async function testIncompleteRosterRollsBackWithoutPublishing() {
 
 async function run() {
   await testRejectsWeekendAndInvalidStatuses();
+  await testTeacherAttendanceDoesNotExposeAdmissionNumber();
   await testFirstTeacherSaveOwnsSessionAndNotifiesAfterCommit();
   await testOtherTeacherMustTakeOverExplicitly();
   await testEditsPreserveExistingRemarks();

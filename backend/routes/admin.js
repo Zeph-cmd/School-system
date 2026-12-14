@@ -6,6 +6,7 @@ const { trackAdminIpAccess, trackAdminDeviceAccess } = require('../middleware/ad
 const admin = require('../controllers/adminController');
 const telegram = require('../controllers/telegramController');
 const attendance = require('../controllers/attendanceController');
+const textOnlyMessage = require('../middleware/textOnlyMessage');
 
 // All admin routes require authentication + admin role
 router.use(authenticate, authorize('admin'));
@@ -121,10 +122,10 @@ router.get('/teacher-record', admin.getTeacherRecord);
 
 // Messaging
 router.get('/messages', admin.getAdminMessages);
-router.post('/messages/broadcast', admin.sendBroadcast);
-router.post('/messages/private', admin.sendPrivateMessage);
+router.post('/messages/broadcast', textOnlyMessage(['class_id', 'subject', 'body']), admin.sendBroadcast);
+router.post('/messages/private', textOnlyMessage(['recipient', 'recipient_email', 'subject', 'message', 'body']), admin.sendPrivateMessage);
 router.get('/messages/:id/conversation', admin.getConversation);
-router.post('/messages/:id/reply', admin.replyMessage);
+router.post('/messages/:id/reply', textOnlyMessage(['body']), admin.replyMessage);
 router.get('/parent-users', admin.getParentUsers);
 
 module.exports = router;

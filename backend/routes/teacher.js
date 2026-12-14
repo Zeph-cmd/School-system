@@ -4,6 +4,7 @@ const authenticate = require('../middleware/auth');
 const authorize = require('../middleware/role');
 const teacher = require('../controllers/teacherController');
 const attendance = require('../controllers/attendanceController');
+const textOnlyMessage = require('../middleware/textOnlyMessage');
 
 // All teacher routes require authentication + teacher role
 router.use(authenticate, authorize('teacher'));
@@ -35,8 +36,8 @@ router.post('/homework/deleted/:id/restore', teacher.restoreDeletedHomework);
 router.get('/messages/parents', teacher.getMessageParents);
 router.get('/messages/unread-count', teacher.getUnreadCount);
 router.get('/messages', teacher.getMyMessages);
-router.post('/messages/private', teacher.sendParentMessage);
+router.post('/messages/private', textOnlyMessage(['class_id', 'recipient_id', 'subject', 'body', 'message']), teacher.sendParentMessage);
 router.get('/messages/:id/conversation', teacher.getMessageConversation);
-router.post('/messages/:id/reply', teacher.replyMessage);
+router.post('/messages/:id/reply', textOnlyMessage(['body']), teacher.replyMessage);
 
 module.exports = router;

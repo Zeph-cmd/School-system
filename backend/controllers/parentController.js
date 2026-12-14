@@ -108,6 +108,7 @@ async function getMyChildren(req, res) {
         s.*, ps.relationship,
         ce.class_name AS current_class_name,
         ce.academic_year AS current_academic_year,
+        ce.current_term,
         CASE WHEN ce.enrollment_status = 'active' THEN 0 ELSE 1 END AS enrollment_priority,
         CASE
           WHEN COALESCE(s.tuition_amount_due, 0) <= 0 THEN 'null'
@@ -119,7 +120,9 @@ async function getMyChildren(req, res) {
       JOIN parents p ON ps.parent_id = p.parent_id
       JOIN users u ON (u.email IS NOT NULL AND p.email IS NOT NULL AND LOWER(p.email) = LOWER(u.email))
       LEFT JOIN LATERAL (
-        SELECT c.class_name, e.academic_year, e.status AS enrollment_status, e.date_enrolled, e.enrollment_id
+        SELECT c.class_name, e.academic_year,
+               COALESCE(e.term, 'Term 1') AS current_term,
+               e.status AS enrollment_status, e.date_enrolled, e.enrollment_id
         FROM enrollments e
         JOIN classes c ON c.class_id = e.class_id
         WHERE e.student_id = s.student_id

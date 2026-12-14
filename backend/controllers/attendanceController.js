@@ -121,7 +121,7 @@ async function getTeacherAttendanceSession(req, res) {
         [classId, date]
       ),
       pool.query(
-        `SELECT e.enrollment_id, e.student_id, s.admission_number,
+        `SELECT e.enrollment_id, e.student_id,
                 s.first_name, s.last_name, a.status AS attendance_status
          FROM enrollments e
          JOIN students s ON s.student_id = e.student_id

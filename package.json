@@ -9,6 +9,8 @@
     "test": "node tests/quick-test.js",
     "test:admin": "node tests/admin-bulk-reclassify.test.js",
     "test:attendance": "node tests/attendance-workflow.test.js && node tests/attendance-readers.test.js",
+    "test:messages": "node tests/text-only-message.test.js",
+    "test:parent": "node tests/parent-current-term.test.js && node tests/parent-class-filter.test.js",
     "test:security": "node tests/security-middleware.test.js && node tests/auth-password.test.js",
     "reset:accounts": "node database/reset_accounts.js",
     "seed": "node database/seed.js",

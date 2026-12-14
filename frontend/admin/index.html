@@ -451,8 +451,8 @@
           <div class="msg-compose">
             <h3>Send Broadcast to Class</h3>
             <div class="form-group"><label>Class</label><select id="bcClassSelect"></select></div>
-            <div class="form-group"><label>Subject</label><input type="text" id="bcSubject" placeholder="Message subject"></div>
-            <div class="form-group"><label>Message</label><textarea id="bcBody" rows="4" placeholder="Type your broadcast message..."></textarea></div>
+            <div class="form-group"><label>Subject</label><input type="text" id="bcSubject" maxlength="150" placeholder="Message subject"></div>
+            <div class="form-group"><label>Message</label><textarea id="bcBody" rows="4" maxlength="5000" placeholder="Type your broadcast message..."></textarea></div>
             <button class="btn btn-primary" onclick="sendBroadcast()">Send Broadcast</button>
           </div>
         </div>
@@ -461,8 +461,8 @@
           <div class="msg-compose">
             <h3>Send Private Message</h3>
             <div class="form-group"><label>Recipient (Username or Email)</label><input type="text" id="pmRecipientEmail" placeholder="parentuser or parent@example.com"></div>
-            <div class="form-group"><label>Subject</label><input type="text" id="pmSubject" placeholder="Message subject"></div>
-            <div class="form-group"><label>Message</label><textarea id="pmBody" rows="4" placeholder="Type your private message..."></textarea></div>
+            <div class="form-group"><label>Subject</label><input type="text" id="pmSubject" maxlength="150" placeholder="Message subject"></div>
+            <div class="form-group"><label>Message</label><textarea id="pmBody" rows="4" maxlength="5000" placeholder="Type your private message..."></textarea></div>
             <button class="btn btn-primary" onclick="sendPrivateMsg()">Send Message</button>
           </div>
         </div>
@@ -3179,7 +3179,7 @@
 
       const replyForm = isPrivate ? `
         <div class="reply-box">
-          <textarea id="replyBody" placeholder="Type reply..." rows="2"></textarea>
+          <textarea id="replyBody" placeholder="Type reply..." rows="2" maxlength="5000"></textarea>
           <button class="btn btn-primary" onclick="sendReply(${firstMsg.message_id})">Reply</button>
         </div>
       ` : '';

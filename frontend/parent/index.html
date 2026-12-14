@@ -123,7 +123,7 @@
         </div>
         <div class="table-container">
           <table><thead><tr>
-            <th>Adm No</th><th>Name</th><th>Gender</th><th>DOB</th><th>Current Class</th><th>Current Year</th><th>Relationship</th><th>Status</th>
+            <th>Adm No</th><th>Name</th><th>Gender</th><th>DOB</th><th>Current Class</th><th>Current Term</th><th>Current Year</th><th>Relationship</th><th>Status</th>
           </tr></thead><tbody id="childrenTable"></tbody></table>
         </div>
       </div>
@@ -250,11 +250,11 @@
           <h3>Message Admin</h3>
           <div class="form-group">
             <label>Subject</label>
-            <input type="text" id="contactAdminSubject" placeholder="What is this about?">
+            <input type="text" id="contactAdminSubject" maxlength="150" placeholder="What is this about?">
           </div>
           <div class="form-group">
             <label>Message</label>
-            <textarea id="contactAdminBody" rows="4" placeholder="Type your message to admin..."></textarea>
+            <textarea id="contactAdminBody" rows="4" maxlength="5000" placeholder="Type your message to admin..."></textarea>
           </div>
           <button id="contactAdminBtn" class="btn btn-primary" onclick="sendAdminEmail()">Send to Admin</button>
         </div>
@@ -269,11 +269,11 @@
           </div>
           <div class="form-group">
             <label>Subject</label>
-            <input type="text" id="contactTeacherSubject" placeholder="What is this about?">
+            <input type="text" id="contactTeacherSubject" maxlength="150" placeholder="What is this about?">
           </div>
           <div class="form-group">
             <label>Message</label>
-            <textarea id="contactTeacherBody" rows="4" placeholder="Type your message to the teacher..."></textarea>
+            <textarea id="contactTeacherBody" rows="4" maxlength="5000" placeholder="Type your message to the teacher..."></textarea>
           </div>
           <button id="contactTeacherBtn" class="btn btn-primary" onclick="sendTeacherEmail()">Send to Teacher</button>
         </div>
@@ -574,12 +574,13 @@
       myChildren = Array.from(byAdm.values());
 
       document.getElementById('childrenTable').innerHTML = myChildren.map(c => `<tr>
-        <td>${c.admission_number}</td><td>${c.first_name} ${c.last_name}</td>
+        <td>${escHtml(c.admission_number || '')}</td><td>${escHtml(`${c.first_name || ''} ${c.last_name || ''}`.trim())}</td>
         <td>${c.gender}</td><td>${c.date_of_birth?.split('T')[0] || ''}</td>
-        <td>${c.current_class_name || '-'}</td><td>${c.current_academic_year || '-'}</td>
+        <td>${escHtml(c.current_class_name || '-')}</td><td>${escHtml(c.current_term || '-')}</td>
+        <td>${escHtml(c.current_academic_year || '-')}</td>
         <td>${c.relationship || '-'}</td>
         <td>${statusBadge(c.status)}</td>
-      </tr>`).join('') || '<tr><td colspan="8">No children linked. Contact school admin.</td></tr>';
+      </tr>`).join('') || '<tr><td colspan="9">No children linked. Contact school admin.</td></tr>';
 
       // Populate all child select dropdowns
       const opts = myChildren.map(c => `<option value="${c.student_id}">${c.first_name} ${c.last_name}</option>`).join('');
@@ -831,7 +832,7 @@
           <div class="msg-thread">${thread}</div>
           ${parentMessagingStatus?.can_message ? `
             <div class="reply-box">
-              <textarea id="parentReplyBody" placeholder="Type reply..." rows="2"></textarea>
+              <textarea id="parentReplyBody" placeholder="Type reply..." rows="2" maxlength="5000"></textarea>
               <button class="btn btn-primary" onclick="sendParentReply(${firstMsg.message_id})">Reply</button>
             </div>
           ` : `<div class="alert alert-error">${escHtml(parentMessagingStatus?.reason || 'Reply is disabled for this account.')}</div>`}
